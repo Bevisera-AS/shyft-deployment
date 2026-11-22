@@ -126,3 +126,10 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: cloud
+
+  - it: rejects load balancer source ranges that are not a list of strings
+    set:
+      service.loadBalancerSourceRanges: [{cidr: 10.0.0.0/8}]
+    asserts:
+      - failedTemplate:
+          errorPattern: loadBalancerSourceRanges

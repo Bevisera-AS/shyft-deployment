@@ -46,6 +46,27 @@ app.kubernetes.io/part-of: shyft
 {{- end }}
 
 {{/*
+Labels of a workload's pods, as one map: shyft.labels without helm.sh/chart, plus the user's podLabels.
+- No helm.sh/chart: a label in a pod template that changes replaces the pods, and the core pod is every
+  service at once. A release that changes only the chart (docs, the changelog) must not restart it.
+- A chart label in podLabels must have the chart's value: the component label is in the immutable selector.
+Context: dict "root" $ "component" "core"|"drms" "podLabels" (the user's labels) "path" (the values path)
+*/}}
+{{- define "shyft.podLabels" -}}
+{{- $labels := include "shyft.labels" . | fromYaml -}}
+{{- $_ := unset $labels "helm.sh/chart" -}}
+{{- range $key, $value := .podLabels -}}
+{{- if eq $key "helm.sh/chart" -}}
+{{- fail (printf "%s: helm.sh/chart stays off the pods: it changes with every chart version, and a changed pod label restarts them." $.path) -}}
+{{- else if and (hasKey $labels $key) (ne (toString $value) (toString (get $labels $key))) -}}
+{{- fail (printf "%s: %s is the chart's own label, %s. Remove it, or give it that value." $.path $key (get $labels $key | toString)) -}}
+{{- end -}}
+{{- $_ := set $labels $key $value -}}
+{{- end -}}
+{{- toYaml $labels -}}
+{{- end }}
+
+{{/*
 ServiceAccount used by every pod.
 */}}
 {{- define "shyft.serviceAccountName" -}}

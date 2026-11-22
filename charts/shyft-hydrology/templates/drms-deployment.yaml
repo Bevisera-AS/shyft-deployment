@@ -16,10 +16,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "shyft.labels" $drms | nindent 8 }}
-        {{- with .Values.drms.podLabels }}
-        {{- toYaml . | nindent 8 }}
-        {{- end }}
+        {{- include "shyft.podLabels" (dict "root" . "component" "drms" "podLabels" .Values.drms.podLabels "path" "drms.podLabels") | nindent 8 }}
       {{- with .Values.drms.podAnnotations }}
       annotations:
         {{- toYaml . | nindent 8 }}
@@ -47,6 +44,7 @@ spec:
           "args" (list "--interface" "$(POD_IP)" "--host" $fullname "--root-dir" "/tmp")
           "env" (list (dict "name" "POD_IP" "valueFrom" (dict "fieldRef" (dict "fieldPath" "status.podIP"))))
           "extraEnv" .Values.drms.extraEnv
+          "envPath" "drms.extraEnv"
           "resources" .Values.drms.resources
           "path" "drms.resources"
           "var" false

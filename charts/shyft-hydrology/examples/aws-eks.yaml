@@ -76,7 +76,12 @@ service:
     service.beta.kubernetes.io/aws-load-balancer-type: external
     service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
     service.beta.kubernetes.io/aws-load-balancer-scheme: internal
+  # The clients the load balancer should accept: the controller makes them its security group rules.
+  loadBalancerSourceRanges:
+    - 10.0.0.0/16  # yours: the subnets your clients are in
+# With IP targets the NLB replaces the client's address with its own, so the pods see the load balancer's
+# subnets, not the clients. Admit those here.
 networkPolicy:
   clientPeers:
     - ipBlock:
-        cidr: 10.0.0.0/16  # yours: the VPC, or the subnets your clients are in
+        cidr: 10.0.0.0/16  # yours: the VPC, or at least the load balancer's subnets

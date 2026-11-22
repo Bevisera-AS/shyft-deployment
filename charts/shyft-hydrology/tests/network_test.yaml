@@ -297,3 +297,22 @@ tests:
           pattern: That is an IP address. It must be an address of your private network
       - notMatchRegexRaw:
           pattern: aws elbv2
+
+  - it: passes the load balancer source ranges through
+    template: templates/service.yaml
+    set:
+      service:
+        type: LoadBalancer
+        cloud: aws
+        annotations:
+          service.beta.kubernetes.io/aws-load-balancer-scheme: internal
+        loadBalancerSourceRanges: [10.1.0.0/24, 10.2.0.0/24]
+    asserts:
+      - equal: {path: spec.loadBalancerSourceRanges, value: [10.1.0.0/24, 10.2.0.0/24]}
+
+  - it: leaves the source ranges out of a ClusterIP Service
+    template: templates/service.yaml
+    set:
+      service.loadBalancerSourceRanges: [10.1.0.0/24]
+    asserts:
+      - notExists: {path: spec.loadBalancerSourceRanges}

@@ -33,9 +33,12 @@ Steps:
    ```
 
    Keep the tag: it is the chart's `appVersion`. Renovate cannot see the mirror, so repeat this when `appVersion` moves.
-2. **Databases.** Shyft 28 databases are not migrated by this chart. Either start Shyft 37 on an empty
-   directory of the `/shyft-var` claim, or migrate with upstream's tools first. Do not point Shyft 37 at the
-   Shyft 28 directories.
+2. **Databases.** Create a new, empty claim for `persistence.var.existingClaim` (the profile calls it
+   `shyft-var-37`), and keep the input data claim. Do not reuse the claim Shyft 28 mounts at `/shyft-var`:
+   the chart mounts a claim's root as Shyft's root, and Shyft 37 keeps its databases at the same paths
+   (`<root>/<service>/db`), so it would try to open the Shyft 28 databases. Whether that works, and what it
+   does to them, has not been tried. This chart migrates nothing.
+   Moving the old data over is upstream's tools, and a separate choice.
 3. **User.** The services run as uid and gid 1000 by default. NIRD storage does not honour `fsGroup`: set
    `podSecurityContext.runAsUser`, `runAsGroup` and `fsGroup` to the ids that own the two directories.
 4. **Install** with the profile, then `helm test`.
@@ -58,13 +61,18 @@ The cluster needs:
   availability zone, so the `core` pod always runs in that zone.
 - A **node group for drms**: x86-64 (the image is amd64 only), on-demand, 16 vCPU or more per node, with the
   taint `dedicated=shyft-drms:NoSchedule`. Not spot: see "Scaling drms" in the chart README.
-- A node for `core` with 48 GiB or more, mostly for dtss.
+- A node for `core` with 48 GiB of memory free to schedule, mostly for dtss: that is the sum of the core
+  pod's requests, and a node's allocatable memory is less than its size (system reservations, DaemonSets).
+  In practice, a 64 GiB node.
 - **NetworkPolicy enforcement**: enable it in the VPC CNI add-on (`enableNetworkPolicy`), or run Calico or
   Cilium. Without it the chart's policies do nothing.
 - For the internal load balancer: the **AWS Load Balancer Controller**. Without it, drop the `service` block
-  from the profile and stay on ClusterIP.
+  from the profile and stay on ClusterIP. The controller turns `loadBalancerSourceRanges` into the load
+  balancer's security group rules. With IP targets the NLB hides the client's address from the pods, so the
+  NetworkPolicy admits the load balancer's subnets and cannot tell clients apart.
 
-Then set the node group name, storage class and client CIDR in the profile, install, and run `helm test`.
+Then set the node group name, storage class and client CIDRs in the profile, install, and run `helm test`.
+Check from a client network that is not in `loadBalancerSourceRanges` that it cannot connect.
 
 ## Azure AKS
 
@@ -75,8 +83,13 @@ The cluster needs:
 - A **network policy engine**, chosen when the cluster is created (Cilium, Calico or Azure).
 - A **node pool for drms**: x86-64, regular priority, 16 vCPU or more per node, with the taint
   `dedicated=shyft-drms:NoSchedule`. Not spot.
-- A node for `core` with 48 GiB or more.
+- A node for `core` with 48 GiB of memory free to schedule; in practice a 64 GiB node (see AWS above).
 - The built-in `managed-csi-premium` storage class works for the database volume. A managed disk lives in
   one zone, so the `core` pod always runs in that zone.
 
-Then set the node pool name and client CIDR in the profile, install, and run `helm test`.
+According to the AKS docs, AKS turns `loadBalancerSourceRanges` into network security group rules. With the
+default `externalTrafficPolicy: Cluster` the pods see a node's address, so the NetworkPolicy admits the nodes'
+subnet and cannot tell clients apart.
+
+Then set the node pool name and client CIDRs in the profile, install, and run `helm test`. Check from a client
+network that is not in `loadBalancerSourceRanges` that it cannot connect.

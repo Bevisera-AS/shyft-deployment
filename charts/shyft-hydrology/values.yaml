@@ -261,6 +261,14 @@ service:
   # -- Service annotations, for example the cloud's internal load balancer annotation.
   # @section -- 07. Network
   annotations: {}
+  # @schema item: string
+  # -- With `type: LoadBalancer`: the client networks (CIDRs) the load balancer should accept. AWS's and Azure's
+  # controllers turn this into firewall rules in front of the load balancer; a provider without support ignores
+  # it. Not tested on a cloud yet: check from a network outside the ranges. Use this rather than
+  # `networkPolicy.clientPeers` to narrow clients: behind a load balancer, the pods usually see the load
+  # balancer's or a node's address, not the client's.
+  # @section -- 07. Network
+  loadBalancerSourceRanges: []
 
 networkPolicy:
   # -- Create NetworkPolicies: core accepts drms, the chart's test pods and the clients below; drms accepts
@@ -271,7 +279,9 @@ networkPolicy:
   # @section -- 07. Network
   allowNamespace: true
   # -- Who else may connect to the core services, as NetworkPolicy peers: a `podSelector`, a
-  # `namespaceSelector`, or with a load balancer an `ipBlock` for your client network.
+  # `namespaceSelector`, or an `ipBlock`. Behind a load balancer the pod usually sees the load balancer's
+  # address (AWS NLB with IP targets) or a node's (Azure): admit those, and narrow the clients with
+  # `service.loadBalancerSourceRanges`.
   # @section -- 07. Network
   clientPeers: []
 

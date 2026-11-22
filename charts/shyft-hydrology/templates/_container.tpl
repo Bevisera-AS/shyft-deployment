@@ -5,7 +5,9 @@ Context: dict
   "service"   Shyft service name, e.g. "goal_function"; runs /opt/shyft/hydrology/service/<service>.py
   "args"      list of command-line arguments (optional)
   "env"       list of environment variables the workload needs, after SHYFT_SERVICE_BASE_PORT (optional)
-  "extraEnv"  list of the user's extra environment variables (optional)
+  "extraEnv"  list of the user's extra environment variables (optional). A name the chart sets fails: Kubernetes
+              would keep the last one, and with SHYFT_SERVICE_BASE_PORT Shyft would listen where no probe looks
+  "envPath"   where extraEnv is in values, for error messages
   "resources" resources of this container
   "path"      where those resources are in values, for error messages
   "var"       bool: mount the service databases at /shyft-var
@@ -13,6 +15,16 @@ Context: dict
 */}}
 {{- define "shyft.container" -}}
 {{- include "shyft.checkResources" (dict "path" .path "resources" .resources) -}}
+{{- $own := dict "PYTHONUNBUFFERED" "" "SHYFT_SERVICE_BASE_PORT" "basePort" -}}
+{{- range .env -}}
+{{- $_ := set $own .name "" -}}
+{{- end -}}
+{{- range .extraEnv -}}
+{{- if hasKey $own .name -}}
+{{- $hint := get $own .name -}}
+{{- fail (printf "%s: %s is set by the chart. %s" $.envPath .name (ternary (printf "Set %s instead." $hint) "Remove it." (ne $hint ""))) -}}
+{{- end -}}
+{{- end -}}
 {{- $name := include "shyft.serviceName" .service -}}
 - name: {{ $name }}
   image: {{ include "shyft.image" .root | quote }}

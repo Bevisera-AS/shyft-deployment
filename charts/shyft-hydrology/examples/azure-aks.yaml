@@ -74,7 +74,12 @@ service:
   cloud: azure
   annotations:
     service.beta.kubernetes.io/azure-load-balancer-internal: "true"
+  # The clients the load balancer should accept: AKS makes them network security group rules.
+  loadBalancerSourceRanges:
+    - 10.224.0.0/12  # yours: the subnets your clients are in
+# The node that receives the connection forwards it with its own address, so the pods see node addresses,
+# not the clients. Admit those here.
 networkPolicy:
   clientPeers:
     - ipBlock:
-        cidr: 10.224.0.0/12  # yours: the virtual network, or the subnets your clients are in
+        cidr: 10.224.0.0/12  # yours: the virtual network, or at least the nodes' subnet

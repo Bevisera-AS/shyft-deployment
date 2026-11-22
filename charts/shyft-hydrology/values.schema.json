@@ -244,7 +244,7 @@
           "type": "boolean"
         },
         "clientPeers": {
-          "description": "Who else may connect to the core services, as NetworkPolicy peers: a `podSelector`, a `namespaceSelector`, or with a load balancer an `ipBlock` for your client network.",
+          "description": "Who else may connect to the core services, as NetworkPolicy peers: a `podSelector`, a `namespaceSelector`, or an `ipBlock`. Behind a load balancer the pod usually sees the load balancer's address (AWS NLB with IP targets) or a node's (Azure): admit those, and narrow the clients with `service.loadBalancerSourceRanges`.",
           "type": "array"
         },
         "enabled": {
@@ -425,6 +425,13 @@
             "azure",
             "gke"
           ]
+        },
+        "loadBalancerSourceRanges": {
+          "description": "With `type: LoadBalancer`: the client networks (CIDRs) the load balancer should accept. AWS's and Azure's controllers turn this into firewall rules in front of the load balancer; a provider without support ignores it. Not tested on a cloud yet: check from a network outside the ranges. Use this rather than `networkPolicy.clientPeers` to narrow clients: behind a load balancer, the pods usually see the load balancer's or a node's address, not the client's.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "type": {
           "description": "Service type for the core services. `LoadBalancer` is rendered only with an annotation that makes it internal: Shyft's protocol has no authentication.",

@@ -73,8 +73,10 @@ One catch: a model run that asks the drms to store statistics passes it a dtss a
 name (`shyft-hydrology:20010`), not `localhost`.
 
 **From your network.** Set `service.type: LoadBalancer`, `service.cloud` to your cloud (`aws`, `azure` or
-`gke`) and that cloud's internal load balancer annotation, as in the profiles, and add your client network to
-`networkPolicy.clientPeers`. The chart refuses to render a load balancer without the named cloud's annotation,
+`gke`) and that cloud's internal load balancer annotation, as in the profiles. Put your client networks in
+`service.loadBalancerSourceRanges`, and add the addresses the pods see to `networkPolicy.clientPeers`: behind
+the profiles' load balancers that is the load balancer's subnets (AWS) or the nodes' (Azure), not the clients'.
+The chart refuses to render a load balancer without the named cloud's annotation,
 or with any annotation that asks for a public one. It cannot see which cloud it really runs on: an annotation
 meant for another cloud is ignored there, and the load balancer comes out public. The install notes print the
 command that shows the address; check that it is private.
@@ -82,8 +84,9 @@ command that shows the address; check that it is private.
 ## Storage
 
 - `persistence.var` holds every database, under `/shyft-var/<service>/db`. By default the chart creates one
-  claim through the StatefulSet. `helm uninstall` keeps it, and a later install with the same release name
-  and namespace finds the data again.
+  claim through the StatefulSet. `helm uninstall` keeps it, and a later install in the same namespace that
+  gives the same resource names finds the data again. Names come from the release name, or from
+  `fullnameOverride`: releases `prod` and `prod-shyft-hydrology` both name everything `prod-shyft-hydrology-*`.
 - Set `persistence.var.existingClaim` to use a claim you already have.
 - The size and storage class of the created claim cannot be changed through the chart afterwards: Kubernetes
   does not allow it on a StatefulSet. Resize the claim itself if your storage class supports it.
@@ -107,8 +110,11 @@ again within 5 seconds. So:
 ## Security
 
 - No authentication in the protocol: whoever reaches a port can read and write. Keep the Service internal.
-- NetworkPolicies are on by default. They only work if the cluster's network plugin enforces them. With a
-  load balancer they are the second barrier: only the networks in `networkPolicy.clientPeers` get through.
+- NetworkPolicies are on by default. They only work if the cluster's network plugin enforces them.
+- With a load balancer, narrow the clients with `service.loadBalancerSourceRanges`: AWS's and Azure's
+  controllers turn it into firewall rules in front of the load balancer. The NetworkPolicy cannot do it:
+  unless the load balancer preserves the client's address, it sees the load balancer's or a node's. Neither
+  has been tested on a cloud yet: check from a network that is allowed and from one that is not.
 - Containers run as uid and gid 1000 (user `ci` in the image), with a read-only root filesystem, no
   capabilities, no privilege escalation and no service account token. Every pod, the test pods included,
   is admitted in a namespace that enforces the `restricted` Pod Security Standard.

@@ -63,7 +63,9 @@ drms:
 
 persistence:
   var:
-    existingClaim: shyft-var  # yours: the claim mounted at /shyft-var today
+    # A new, empty claim. Not the one mounted at /shyft-var today: the chart mounts the claim's root, and
+    # Shyft 37 would try to open the Shyft 28 databases, which sit at its own paths (docs/platforms.md).
+    existingClaim: shyft-var-37  # yours
   data:
     enabled: true
     existingClaim: shyft-data  # yours: the claim mounted at /shyft-data today

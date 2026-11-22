@@ -21,10 +21,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "shyft.labels" $core | nindent 8 }}
-        {{- with .Values.core.podLabels }}
-        {{- toYaml . | nindent 8 }}
-        {{- end }}
+        {{- include "shyft.podLabels" (dict "root" . "component" "core" "podLabels" .Values.core.podLabels "path" "core.podLabels") | nindent 8 }}
       {{- with .Values.core.podAnnotations }}
       annotations:
         {{- toYaml . | nindent 8 }}
@@ -57,6 +54,7 @@ spec:
           "service" $service
           "env" $env
           "extraEnv" $.Values.core.extraEnv
+          "envPath" "core.extraEnv"
           "resources" (get $.Values.core.resources $service)
           "path" (printf "core.resources.%s" $service)
           "var" true
