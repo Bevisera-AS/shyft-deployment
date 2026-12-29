@@ -3,6 +3,12 @@
 All notable changes to this chart. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The version is the chart's own SemVer. The Shyft line it deploys is `appVersion` in `Chart.yaml`.
 
+## [0.1.99] - 2026-12-29
+
+### Changed
+
+* Set the temporary development version to `0.1.99` for the DTSS web API work.
+
 ## [0.1.0] - 2026-12-29
 
 ### Added
