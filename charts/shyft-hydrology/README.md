@@ -1,6 +1,6 @@
 # shyft-hydrology
 
-![Version: 0.0.5](https://img.shields.io/badge/Version-0.0.5-informational?style=flat-square)  ![AppVersion: 37.3.0-1.1](https://img.shields.io/badge/AppVersion-37.3.0--1.1-informational?style=flat-square)
+![Version: 0.1.0](https://img.shields.io/badge/Version-0.1.0-informational?style=flat-square)  ![AppVersion: 37.3.0-1.1](https://img.shields.io/badge/AppVersion-37.3.0--1.1-informational?style=flat-square)
 
 Shyft hydrology micro-services with a persistent core and scalable drms compute nodes.
 
@@ -27,7 +27,7 @@ task and re-registers every 5 seconds, so drms pods can come and go.
 
 ```sh
 helm repo add shyft https://bevisera-as.github.io/shyft-deployment
-helm install shyft-hydrology shyft/shyft-hydrology --version 0.0.5 --namespace shyft --create-namespace
+helm install shyft-hydrology shyft/shyft-hydrology --version 0.1.0 --namespace shyft --create-namespace
 helm test shyft-hydrology --namespace shyft
 ```
 
@@ -58,6 +58,10 @@ Each service listens on `basePort + 2·n`:
 | stm | 7 | 20014 | yes |
 | goal_function | 8 | 20016 | yes |
 
+The eight services in the Service share one pod. If one of them is down, the other seven still answer and
+a connection to that one is refused: the Service keeps the pod while it is not Ready. This is tested inside
+a cluster. A cloud load balancer decides with its own health checks, which has not been tested.
+
 **From a pod in the cluster.** Shyft's Python `HydroServiceConfig` reads two variables:
 
 ```sh
@@ -73,8 +77,10 @@ One catch: a model run that asks the drms to store statistics passes it a dtss a
 name (`shyft-hydrology:20010`), not `localhost`.
 
 **From your network.** Set `service.type: LoadBalancer`, `service.cloud` to your cloud (`aws`, `azure` or
-`gke`) and that cloud's internal load balancer annotation, as in the profiles, and add your client network to
-`networkPolicy.clientPeers`. The chart refuses to render a load balancer without the named cloud's annotation,
+`gke`) and that cloud's internal load balancer annotation, as in the profiles. Put your client networks in
+`service.loadBalancerSourceRanges`, and add the addresses the pods see to `networkPolicy.clientPeers`: behind
+the profiles' load balancers that is the load balancer's subnets (AWS) or the nodes' (Azure), not the clients'.
+The chart refuses to render a load balancer without the named cloud's annotation,
 or with any annotation that asks for a public one. It cannot see which cloud it really runs on: an annotation
 meant for another cloud is ignored there, and the load balancer comes out public. The install notes print the
 command that shows the address; check that it is private.
@@ -82,8 +88,9 @@ command that shows the address; check that it is private.
 ## Storage
 
 - `persistence.var` holds every database, under `/shyft-var/<service>/db`. By default the chart creates one
-  claim through the StatefulSet. `helm uninstall` keeps it, and a later install with the same release name
-  and namespace finds the data again.
+  claim through the StatefulSet. `helm uninstall` keeps it, and a later install in the same namespace that
+  gives the same resource names finds the data again. Names come from the release name, or from
+  `fullnameOverride`: releases `prod` and `prod-shyft-hydrology` both name everything `prod-shyft-hydrology-*`.
 - Set `persistence.var.existingClaim` to use a claim you already have.
 - The size and storage class of the created claim cannot be changed through the chart afterwards: Kubernetes
   does not allow it on a StatefulSet. Resize the claim itself if your storage class supports it.
@@ -107,15 +114,20 @@ again within 5 seconds. So:
 ## Security
 
 - No authentication in the protocol: whoever reaches a port can read and write. Keep the Service internal.
-- NetworkPolicies are on by default. They only work if the cluster's network plugin enforces them. With a
-  load balancer they are the second barrier: only the networks in `networkPolicy.clientPeers` get through.
+- NetworkPolicies are on by default. They only work if the cluster's network plugin enforces them.
+- With a load balancer, narrow the clients with `service.loadBalancerSourceRanges`: AWS's and Azure's
+  controllers turn it into firewall rules in front of the load balancer. The NetworkPolicy cannot do it:
+  unless the load balancer preserves the client's address, it sees the load balancer's or a node's. Neither
+  has been tested on a cloud yet: check from a network that is allowed and from one that is not.
 - Containers run as uid and gid 1000 (user `ci` in the image), with a read-only root filesystem, no
   capabilities, no privilege escalation and no service account token. Every pod, the test pods included,
   is admitted in a namespace that enforces the `restricted` Pod Security Standard.
 
 ## Tests
 
-`helm test` runs a read-only check: every core service must answer through the Service.
+`helm test` runs a read-only check: every core service must answer through the Service. It does not check the
+drms: a drms pod is Ready as soon as it listens, registered with task or not. One that cannot register keeps
+logging `Failed to register`, and only a model run shows that it can take work.
 
 The test pods run the Shyft image. It is amd64 only, so on a cluster with arm64 nodes give the workloads and
 the tests a node selector (`core.nodeSelector`, `drms.nodeSelector`, `tests.nodeSelector`), and tolerations
@@ -127,11 +139,16 @@ the databases. Use it on a fresh install or in CI, not on a system with real dat
 
 ## Upgrades
 
-The chart version is the chart's own SemVer: 0.0.5 deploys Shyft
+The chart version is the chart's own SemVer: 0.1.0 deploys Shyft
 37.3.0-1.1 (`appVersion`). While it is 0.x, a minor version may change values in ways
-that need your attention: the changelog says how. A chart upgrade restarts
-the core pod and keeps the data. Moving to another Shyft major may need a database migration that this chart
-does not do: read the Shyft release notes first.
+that need your attention: the changelog says how.
+
+An upgrade keeps the data. It restarts the core pod only when the pod's definition changes: another Shyft
+image, changed values, or a chart change to the pod itself. All eight services are down while it restarts.
+With fewer than four drms, a drms rollout needs room for one more drms: see `drms.strategy`.
+
+Moving to another Shyft major may need a database migration that this chart does not do: read the Shyft
+release notes first.
 
 ## Values
 
@@ -187,6 +204,7 @@ does not do: read the Shyft release notes first.
 | drms.resources | object | `{"limits":{"memory":"2Gi"},"requests":{"cpu":"250m","memory":"512Mi"}}` | Resources of each drms. A run uses every core it can get: Sigma2 gives each 16 CPU and 64 GiB. |
 | drms.spreadAcrossNodes | bool | `true` | Prefer one drms per node (a soft topology spread constraint on the hostname). |
 | drms.topologySpreadConstraints | list | `[]` | Extra topology spread constraints for drms pods. |
+| drms.strategy | object | `{}` | The Deployment's `strategy`: how a changed drms pod rolls out. Empty is Kubernetes' default. With fewer than four drms that default starts a new one before it stops an old one, so it needs room for one more: on a pool that is full, the rollout never finishes. Set `{rollingUpdate: {maxSurge: 0, maxUnavailable: 1}}` there: one drms at a time is stopped first, then replaced. |
 | drms.podDisruptionBudget.enabled | bool | `false` | Create a PodDisruptionBudget for drms, so a node drain takes them one at a time. |
 | drms.podDisruptionBudget.maxUnavailable | int | `1` | How many drms may be down during a voluntary disruption. A number or a percentage. |
 | drms.extraEnv | list | `[]` | Extra environment variables for the drms container. |
@@ -220,9 +238,10 @@ does not do: read the Shyft release notes first.
 | service.type | string | `"ClusterIP"` | Service type for the core services. `LoadBalancer` is rendered only with an annotation that makes it internal: Shyft's protocol has no authentication. |
 | service.cloud | string | `""` | With `type: LoadBalancer`: the cloud the cluster runs in. The chart then requires that cloud's internal load balancer annotation in `annotations`: another cloud's annotation does nothing there, and the load balancer would be public. |
 | service.annotations | object | `{}` | Service annotations, for example the cloud's internal load balancer annotation. |
+| service.loadBalancerSourceRanges | list | `[]` | With `type: LoadBalancer`: the client networks (CIDRs) the load balancer should accept. AWS's and Azure's controllers turn this into firewall rules in front of the load balancer; a provider without support ignores it. Not tested on a cloud yet: check from a network outside the ranges. Use this rather than `networkPolicy.clientPeers` to narrow clients: behind a load balancer, the pods usually see the load balancer's or a node's address, not the client's. |
 | networkPolicy.enabled | bool | `true` | Create NetworkPolicies: core accepts drms, the chart's test pods and the clients below; drms accepts only core. They need a CNI that enforces NetworkPolicy. |
 | networkPolicy.allowNamespace | bool | `true` | Let every pod in the release namespace connect to the core services. |
-| networkPolicy.clientPeers | list | `[]` | Who else may connect to the core services, as NetworkPolicy peers: a `podSelector`, a `namespaceSelector`, or with a load balancer an `ipBlock` for your client network. |
+| networkPolicy.clientPeers | list | `[]` | Who else may connect to the core services, as NetworkPolicy peers: a `podSelector`, a `namespaceSelector`, or an `ipBlock`. Behind a load balancer the pod usually sees the load balancer's address (AWS NLB with IP targets) or a node's (Azure): admit those, and narrow the clients with `service.loadBalancerSourceRanges`. |
 
 ### 08. Security
 

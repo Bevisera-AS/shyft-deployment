@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Requirement: nothing is reachable that should not be. Every allowed path is checked next to a refused one,
+# Requirement: nothing is reachable that should not be. Every allowed path is checked next to a blocked one,
 # because a cluster that does not enforce NetworkPolicy passes any "it connects" test.
 # shellcheck source=hack/lib.sh
 source "$(dirname "$0")/lib.sh"
@@ -24,18 +24,11 @@ helm_test
 base=$(yq .basePort "$CHART/values.yaml")
 drms_ip=$(k get pods -l app.kubernetes.io/component=drms -o jsonpath='{.items[0].status.podIP}')
 
-expect() {
-  local want=$1 what=$2
-  shift 2
-  if can_connect "$@"; then got=connects; else got=refused; fi
-  [ "$got" = "$want" ] || fail "$what: expected '$want', got '$got'"
-  echo "ok  $what: $got"
-}
 expect connects "labelled client -> task" probe-client shyft-client=true "$RELEASE" "$base"
 expect connects "labelled client -> dtss" probe-client shyft-client=true "$RELEASE" $((base + 10))
-expect refused "unlabelled pod -> task" probe-stranger app=stranger "$RELEASE" "$base"
-expect refused "unlabelled pod -> dtss" probe-stranger app=stranger "$RELEASE" $((base + 10))
-expect refused "unlabelled pod -> drms" probe-stranger app=stranger "$drms_ip" $((base + 8))
-expect refused "labelled client -> drms (only task may)" probe-client shyft-client=true "$drms_ip" $((base + 8))
+expect blocked "unlabelled pod -> task" probe-stranger app=stranger "$RELEASE" "$base"
+expect blocked "unlabelled pod -> dtss" probe-stranger app=stranger "$RELEASE" $((base + 10))
+expect blocked "unlabelled pod -> drms" probe-stranger app=stranger "$drms_ip" $((base + 8))
+expect blocked "labelled client -> drms (only task may)" probe-client shyft-client=true "$drms_ip" $((base + 8))
 
 log "PASS network policy"

@@ -5,6 +5,7 @@
 #   SHYFT_SERVICE_HOST=<cluster IP> into every pod, and Shyft reads that variable.
 # - Another uid and gid than the image's, as on storage that ignores fsGroup (NIRD).
 # - Memory limits, extra env and pod labels.
+# - A drms rollout strategy that needs no spare room.
 # Restricted clients are in hack/networkpolicy-test.sh, which also checks that the others are refused.
 fullnameOverride: shyft
 basePort: 22000
@@ -14,6 +15,10 @@ podSecurityContext:
   fsGroup: 2000
 drms:
   replicaCount: 2
+  strategy:
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
   podDisruptionBudget:
     enabled: true
   resources:

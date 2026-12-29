@@ -172,6 +172,11 @@
           "description": "Prefer one drms per node (a soft topology spread constraint on the hostname).",
           "type": "boolean"
         },
+        "strategy": {
+          "description": "The Deployment's `strategy`: how a changed drms pod rolls out. Empty is Kubernetes' default. With fewer than four drms that default starts a new one before it stops an old one, so it needs room for one more: on a pool that is full, the rollout never finishes. Set `{rollingUpdate: {maxSurge: 0, maxUnavailable: 1}}` there: one drms at a time is stopped first, then replaced.",
+          "type": "object",
+          "additionalProperties": true
+        },
         "terminationGracePeriodSeconds": {
           "description": "Seconds a drms gets to unregister from task after SIGTERM. A drms killed before that stays in task's queue until task restarts.",
           "type": "integer",
@@ -244,7 +249,7 @@
           "type": "boolean"
         },
         "clientPeers": {
-          "description": "Who else may connect to the core services, as NetworkPolicy peers: a `podSelector`, a `namespaceSelector`, or with a load balancer an `ipBlock` for your client network.",
+          "description": "Who else may connect to the core services, as NetworkPolicy peers: a `podSelector`, a `namespaceSelector`, or an `ipBlock`. Behind a load balancer the pod usually sees the load balancer's address (AWS NLB with IP targets) or a node's (Azure): admit those, and narrow the clients with `service.loadBalancerSourceRanges`.",
           "type": "array"
         },
         "enabled": {
@@ -425,6 +430,13 @@
             "azure",
             "gke"
           ]
+        },
+        "loadBalancerSourceRanges": {
+          "description": "With `type: LoadBalancer`: the client networks (CIDRs) the load balancer should accept. AWS's and Azure's controllers turn this into firewall rules in front of the load balancer; a provider without support ignores it. Not tested on a cloud yet: check from a network outside the ranges. Use this rather than `networkPolicy.clientPeers` to narrow clients: behind a load balancer, the pods usually see the load balancer's or a node's address, not the client's.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "type": {
           "description": "Service type for the core services. `LoadBalancer` is rendered only with an annotation that makes it internal: Shyft's protocol has no authentication.",

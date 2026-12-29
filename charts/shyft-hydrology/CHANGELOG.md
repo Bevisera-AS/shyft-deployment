@@ -3,6 +3,48 @@
 All notable changes to this chart. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The version is the chart's own SemVer. The Shyft line it deploys is `appVersion` in `Chart.yaml`.
 
+## [0.1.0] - 2026-12-29
+
+### Added
+
+* `service.loadBalancerSourceRanges`: the client networks a load balancer should accept, which AWS's and
+  Azure's controllers turn into firewall rules. The AWS and Azure profiles set it. Not tested on a cloud yet.
+* `core.podLabels` and `drms.podLabels` with another value for a label the chart sets, or with
+  `helm.sh/chart`, and `core.extraEnv` and `drms.extraEnv` with a variable the chart sets, now fail at render
+  time and say what to do instead. The chart's own value for one of its labels is accepted.
+* `drms.strategy`: the drms Deployment's rollout strategy. With fewer than four drms, Kubernetes' default
+  needs room for one more drms, and on a full pool the rollout never finishes: set `maxSurge: 0` there.
+* `persistence.var.existingClaim` with `persistence.var.enabled: false` now fails at render time. It used to
+  install, with the databases in an emptyDir and the claim unused.
+
+### Changed
+
+* The Service keeps the core pod while it is not Ready (`publishNotReadyAddresses`). One service that is
+  down no longer cuts clients off from the other seven, or the drms from task. Tested inside a cluster, not
+  behind a cloud load balancer.
+* The core StatefulSet has `podManagementPolicy: Parallel`, so an upgrade that fixes a core service that
+  could not start now replaces the pod. With Kubernetes' default it waited for that pod to become Ready
+  first. Kubernetes lets no upgrade change this field, so before upgrading from 0.0.x, find the release's
+  StatefulSet, whose name ends in `-core`, and delete it without its pod:
+  `kubectl --namespace <namespace> get statefulset --selector app.kubernetes.io/instance=<release>`, then
+  `kubectl --namespace <namespace> delete statefulset <name> --cascade=orphan`. The pod and its claim stay;
+  the upgrade then creates the StatefulSet again and restarts the pod.
+* The core and drms pods no longer carry the `helm.sh/chart` label, so an upgrade that changes only the chart
+  no longer restarts them. The upgrade to 0.1.0 restarts them once, to drop it. The `helm test` pods keep it.
+
+### Fixed
+
+* The Sigma2 profile used the Shyft 28 database claim, where Shyft 37 would try to open the Shyft 28
+  databases, which sit at its own paths. It now names a new, empty claim: create one, and keep the old claim
+  for migration.
+* The README said `networkPolicy.clientPeers` keeps other networks away from a load balancer. Behind the
+  profiles' load balancers the pods see the load balancer's or a node's address, not the client's: narrow
+  clients with `service.loadBalancerSourceRanges` instead.
+* A release name, `fullnameOverride`, claim or class name that YAML reads as a boolean or a number (`on`,
+  `123`) gave manifests Kubernetes refuses. They are now quoted.
+* The README said every chart upgrade restarts the core pod. The install notes said `helm test` checks every
+  service: it checks the core services, not the drms.
+
 ## [0.0.5] - 2026-11-19
 
 ### Added
@@ -19,13 +61,13 @@ The version is the chart's own SemVer. The Shyft line it deploys is `appVersion`
 
 ## [0.0.3] - 2026-11-19
 
-### Nothing
+### Changed
 
 * Just dummy release to test the rig.
 
 ## [0.0.2] - 2026-11-19
 
-### Nothing
+### Changed
 
 * Just dummy release to test the rig.
 

@@ -128,10 +128,11 @@ done
 '''
 
 [tasks.render]
-description = "Render an examples/ profile: mise run render sigma2-nird"
+description = "Render an examples/ profile as manifests to apply, without the helm test pods: mise run render sigma2-nird"
 usage = 'arg "[profile]" help="a file in examples/, without .yaml" default="sigma2-nird"'
 quiet = true
-run = 'helm template shyft-hydrology "$CHART" --namespace shyft -f "$CHART/examples/${usage_profile}.yaml"'
+# --skip-tests: `kubectl apply` knows no hooks, and would start a helm test pod as an ordinary pod.
+run = 'helm template shyft-hydrology "$CHART" --namespace shyft --skip-tests -f "$CHART/examples/${usage_profile}.yaml"'
 
 # --- kind
 
@@ -159,7 +160,7 @@ run = "hack/kind.sh ct install --config .github/ct.yaml --all --upgrade"
 
 [tasks.test]
 description = "Every hack/*-test.sh in turn, or one: mise run test drms"
-usage = 'arg "[name]" help="persistence, drms, networkpolicy or existing-claims"'
+usage = 'arg "[name]" help="persistence, drms, networkpolicy, existing-claims or service"'
 run = '''
 if [ -n "${usage_name:-}" ]; then
   [ -x "hack/${usage_name}-test.sh" ] || { echo "There is no hack/${usage_name}-test.sh" >&2; exit 1; }

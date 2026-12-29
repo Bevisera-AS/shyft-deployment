@@ -26,7 +26,7 @@ spec:
   {{- with .deadline }}
   activeDeadlineSeconds: {{ . }}
   {{- end }}
-  serviceAccountName: {{ include "shyft.serviceAccountName" .root }}
+  serviceAccountName: {{ include "shyft.serviceAccountName" .root | quote }}
   automountServiceAccountToken: false
   enableServiceLinks: false
   {{- with .root.Values.imagePullSecrets }}
@@ -46,7 +46,7 @@ spec:
         - {{ .root.Files.Get (printf "files/%s" .script) | toJson }}
       env:
         - name: SHYFT_SERVICE_HOST
-          value: {{ include "shyft.fullname" .root }}
+          value: {{ include "shyft.fullname" .root | quote }}
         - name: SHYFT_SERVICE_BASE_PORT
           value: {{ .root.Values.basePort | int | quote }}
         - name: SHYFT_SERVICE_ROOT
