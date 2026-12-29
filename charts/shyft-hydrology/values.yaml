@@ -167,6 +167,13 @@ drms:
   # -- Extra topology spread constraints for drms pods.
   # @section -- 05. drms compute nodes
   topologySpreadConstraints: []
+  # @schema additionalProperties: true
+  # -- The Deployment's `strategy`: how a changed drms pod rolls out. Empty is Kubernetes' default. With fewer
+  # than four drms that default starts a new one before it stops an old one, so it needs room for one more:
+  # on a pool that is full, the rollout never finishes. Set `{rollingUpdate: {maxSurge: 0, maxUnavailable: 1}}`
+  # there: one drms at a time is stopped first, then replaced.
+  # @section -- 05. drms compute nodes
+  strategy: {}
   podDisruptionBudget:
     # -- Create a PodDisruptionBudget for drms, so a node drain takes them one at a time.
     # @section -- 05. drms compute nodes

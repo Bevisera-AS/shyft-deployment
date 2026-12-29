@@ -10,7 +10,21 @@ tests:
       - isKind: {of: StatefulSet}
       - equal: {path: metadata.name, value: shyft-hydrology-core}
       - equal: {path: spec.replicas, value: 1}
+      - equal: {path: spec.podManagementPolicy, value: Parallel}
       - equal: {path: spec.serviceName, value: shyft-hydrology}
+
+  - it: keeps names that YAML would read as booleans or numbers strings
+    set:
+      fullnameOverride: "on"
+      core.priorityClassName: "123"
+      persistence.var.existingClaim: "456"
+    asserts:
+      - equal: {path: spec.serviceName, value: "on"}
+      - equal: {path: spec.template.spec.serviceAccountName, value: "on"}
+      - equal: {path: spec.template.spec.priorityClassName, value: "123"}
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: var, persistentVolumeClaim: {claimName: "456"}}
 
   - it: runs the eight services, one container and one upstream script each
     asserts:

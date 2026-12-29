@@ -13,6 +13,7 @@ renders the defaults:
         helm.sh/chart: shyft-hydrology-0.0.0
       name: shyft-hydrology-core
     spec:
+      podManagementPolicy: Parallel
       replicas: 1
       selector:
         matchLabels:
@@ -703,6 +704,7 @@ renders the defaults:
           port: 20016
           protocol: TCP
           targetPort: goal-function
+      publishNotReadyAddresses: true
       selector:
         app.kubernetes.io/component: core
         app.kubernetes.io/instance: shyft-hydrology
@@ -737,6 +739,7 @@ renders with every option on:
         helm.sh/chart: shyft-hydrology-0.0.0
       name: shyft-hydrology-core
     spec:
+      podManagementPolicy: Parallel
       replicas: 1
       selector:
         matchLabels:
@@ -1532,6 +1535,7 @@ renders with every option on:
           port: 22016
           protocol: TCP
           targetPort: goal-function
+      publishNotReadyAddresses: true
       selector:
         app.kubernetes.io/component: core
         app.kubernetes.io/instance: shyft-hydrology

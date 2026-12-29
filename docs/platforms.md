@@ -15,7 +15,7 @@ What changes against today's setup ([Zenodo 17813414](https://doi.org/10.5281/ze
 |---|---|
 | Shyft 28.0.0 | Shyft 37.3. The chart does not deploy Shyft 28: upstream no longer publishes that image |
 | `shyftservices`: seven services started in the background of one container | one container per service in the `core` pod; each restarts on its own |
-| `shyftdtss`: its own Deployment | a container in the same `core` pod, with its own resources |
+| `shyftdtss`: its own Deployment | a container in the same `core` pod, with its own resources. It stays reachable through the Service while another service is down, but restarts with the pod |
 | `shyftdrms`: Deployment of 8, Service on port 20008 while drms listens on 22008 | Deployment of 8, no Service: each drms registers its pod IP with task |
 | HTTP Ingresses in front of a binary protocol | no Ingress; `kubectl port-forward` or in-cluster clients |
 | pod IP read from `/etc/hosts` | pod IP from the Kubernetes downward API |
@@ -45,8 +45,10 @@ Steps:
 
 Open:
 
-- Can NIRD projects install with Helm? If not: `mise run render sigma2-nird` prints plain manifests to
-  apply. `helm test` is then not available.
+- Can NIRD projects install with Helm? If not, apply plain manifests:
+  `mise run render sigma2-nird | kubectl --namespace <project> apply -f -`. The manifests name no namespace,
+  so the command must. They leave out the `helm test` pods, which `kubectl apply` would start as ordinary
+  pods: `helm test` is then not available.
 - Does NIRD's network plugin enforce NetworkPolicy? If not, the policies are accepted and do nothing.
 - Which Kubernetes version does NIRD run? The chart needs 1.30 or newer.
 - The names of the two claims and of the registry.
@@ -74,6 +76,10 @@ The cluster needs:
 Then set the node group name, storage class and client CIDRs in the profile, install, and run `helm test`.
 Check from a client network that is not in `loadBalancerSourceRanges` that it cannot connect.
 
+Not known: what the load balancer does while one core service is down. In the cluster the other seven stay
+reachable (the Service publishes the pod while it is not Ready). The load balancer checks the health of its
+targets itself.
+
 ## Azure AKS
 
 Profile: [`azure-aks.yaml`](../charts/shyft-hydrology/examples/azure-aks.yaml).
@@ -92,4 +98,5 @@ default `externalTrafficPolicy: Cluster` the pods see a node's address, so the N
 subnet and cannot tell clients apart.
 
 Then set the node pool name and client CIDRs in the profile, install, and run `helm test`. Check from a client
-network that is not in `loadBalancerSourceRanges` that it cannot connect.
+network that is not in `loadBalancerSourceRanges` that it cannot connect. As on AWS, what the load balancer
+does while one core service is down is not known.

@@ -65,7 +65,8 @@ How the chart sets them:
 Task keeps the list of drms in memory. There is no API to read it.
 
 1. A drms starts its server, then calls task: "register `<interface>:<port>`". It retries for 10 seconds,
-   printing `Failed to register …` and then `Successfully registered`.
+   printing `Failed to register …` and then `Successfully registered`. After those 10 seconds a success
+   prints nothing: a drms that started long before task registers silently, and only its failures show.
 2. It repeats the call every 5 seconds for as long as it runs. Registering twice is harmless. This is what
    brings the list back after task restarts (**tested**: `hack/persistence-test.sh`).
 3. On SIGTERM it calls "unregister" and exits (**tested**: `hack/drms-test.sh`, scale down).

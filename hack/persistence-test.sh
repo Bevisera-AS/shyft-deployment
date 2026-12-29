@@ -41,6 +41,14 @@ log "the new task has an empty drms registry: the drms must register again, or t
 model_run
 before=$(fingerprint)
 
+# Up to 0.0.5 the StatefulSet had another podManagementPolicy, and Kubernetes lets no upgrade change that
+# field. So the StatefulSet goes, its pod and claim stay, and the upgrade creates it again. Remove this once
+# the newest release has the chart's policy.
+if [ "$(k get statefulset "${RELEASE}-core" -o jsonpath='{.spec.podManagementPolicy}')" != Parallel ]; then
+  log "delete the StatefulSet and keep its pod: podManagementPolicy cannot change in place"
+  k delete statefulset "${RELEASE}-core" --cascade=orphan >/dev/null
+fi
+
 log "upgrade to the working tree ($(yq .version "$CHART/Chart.yaml")), with a pod template change that forces a restart"
 uid=$(k get pod "$(core_pod)" -o jsonpath='{.metadata.uid}')
 install "$CHART" --set tests.modelRun.enabled=true --set-string core.podAnnotations.e2e=upgraded

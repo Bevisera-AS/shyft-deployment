@@ -125,3 +125,31 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "tests.resources: the memory request 1Gi is above the memory limit 512Mi"
+
+  # A drms pod is Ready as soon as it listens: neither `helm install --wait` nor the connection test shows
+  # that it registered with task.
+  - it: says in the install notes that the connection test does not check the drms
+    template: templates/NOTES.txt
+    asserts:
+      - matchRegexRaw:
+          pattern: Check that every core service answers
+      - matchRegexRaw:
+          pattern: That does not check the drms
+      - matchRegexRaw:
+          pattern: kubectl --namespace shyft logs --selector app.kubernetes.io/instance=shyft-hydrology,app.kubernetes.io/component=drms --prefix
+
+  - it: leaves that note out when the model run checks the drms
+    template: templates/NOTES.txt
+    set:
+      tests.modelRun.enabled: true
+    asserts:
+      - notMatchRegexRaw:
+          pattern: That does not check the drms
+
+  - it: leaves that note out without drms
+    template: templates/NOTES.txt
+    set:
+      drms.replicaCount: 0
+    asserts:
+      - notMatchRegexRaw:
+          pattern: That does not check the drms

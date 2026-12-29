@@ -172,6 +172,11 @@
           "description": "Prefer one drms per node (a soft topology spread constraint on the hostname).",
           "type": "boolean"
         },
+        "strategy": {
+          "description": "The Deployment's `strategy`: how a changed drms pod rolls out. Empty is Kubernetes' default. With fewer than four drms that default starts a new one before it stops an old one, so it needs room for one more: on a pool that is full, the rollout never finishes. Set `{rollingUpdate: {maxSurge: 0, maxUnavailable: 1}}` there: one drms at a time is stopped first, then replaced.",
+          "type": "object",
+          "additionalProperties": true
+        },
         "terminationGracePeriodSeconds": {
           "description": "Seconds a drms gets to unregister from task after SIGTERM. A drms killed before that stays in task's queue until task restarts.",
           "type": "integer",

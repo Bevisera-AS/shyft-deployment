@@ -17,6 +17,13 @@ tests:
             app.kubernetes.io/instance: shyft-hydrology
             app.kubernetes.io/component: core
 
+  # One pod is behind all eight ports, and it is Ready only when every service is. hack/service-test.sh
+  # shows what this buys on a cluster.
+  - it: keeps the pod in the Service while one of its services is not ready
+    template: templates/service.yaml
+    asserts:
+      - equal: {path: spec.publishNotReadyAddresses, value: true}
+
   - it: refuses a load balancer without service.cloud
     template: templates/service.yaml
     set:

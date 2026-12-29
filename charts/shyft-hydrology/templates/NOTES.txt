@@ -11,9 +11,16 @@ drms: {{ .Values.drms.replicaCount }} compute node(s). They register with task t
 drms: none (drms.replicaCount is 0), so task cannot run models.
 {{- end }}
 
-Check that every service answers:
+Check that every core service answers:
 
   helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }}
+{{- if and (gt (int .Values.drms.replicaCount) 0) (not .Values.tests.modelRun.enabled) }}
+
+That does not check the drms: a drms pod is Ready as soon as it listens, registered with task or not.
+One that cannot register keeps saying "Failed to register" in its log:
+
+  kubectl --namespace {{ .Release.Namespace }} logs --selector app.kubernetes.io/instance={{ .Release.Name }},app.kubernetes.io/component=drms --prefix --since=1m
+{{- end }}
 
 Connect from a pod in the cluster. Shyft's Python clients read these two variables:
 

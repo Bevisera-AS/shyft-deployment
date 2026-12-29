@@ -58,6 +58,10 @@ Each service listens on `basePort + 2·n`:
 | stm | 7 | 20014 | yes |
 | goal_function | 8 | 20016 | yes |
 
+The eight services in the Service share one pod. If one of them is down, the other seven still answer and
+a connection to that one is refused: the Service keeps the pod while it is not Ready. This is tested inside
+a cluster. A cloud load balancer decides with its own health checks, which has not been tested.
+
 **From a pod in the cluster.** Shyft's Python `HydroServiceConfig` reads two variables:
 
 ```sh
@@ -121,7 +125,9 @@ again within 5 seconds. So:
 
 ## Tests
 
-`helm test` runs a read-only check: every core service must answer through the Service.
+`helm test` runs a read-only check: every core service must answer through the Service. It does not check the
+drms: a drms pod is Ready as soon as it listens, registered with task or not. One that cannot register keeps
+logging `Failed to register`, and only a model run shows that it can take work.
 
 The test pods run the Shyft image. It is amd64 only, so on a cluster with arm64 nodes give the workloads and
 the tests a node selector (`core.nodeSelector`, `drms.nodeSelector`, `tests.nodeSelector`), and tolerations
@@ -135,9 +141,14 @@ the databases. Use it on a fresh install or in CI, not on a system with real dat
 
 The chart version is the chart's own SemVer: 0.1.0 deploys Shyft
 37.3.0-1.1 (`appVersion`). While it is 0.x, a minor version may change values in ways
-that need your attention: the changelog says how. A chart upgrade restarts
-the core pod and keeps the data. Moving to another Shyft major may need a database migration that this chart
-does not do: read the Shyft release notes first.
+that need your attention: the changelog says how.
+
+An upgrade keeps the data. It restarts the core pod only when the pod's definition changes: another Shyft
+image, changed values, or a chart change to the pod itself. All eight services are down while it restarts.
+With fewer than four drms, a drms rollout needs room for one more drms: see `drms.strategy`.
+
+Moving to another Shyft major may need a database migration that this chart does not do: read the Shyft
+release notes first.
 
 ## Values
 
@@ -193,6 +204,7 @@ does not do: read the Shyft release notes first.
 | drms.resources | object | `{"limits":{"memory":"2Gi"},"requests":{"cpu":"250m","memory":"512Mi"}}` | Resources of each drms. A run uses every core it can get: Sigma2 gives each 16 CPU and 64 GiB. |
 | drms.spreadAcrossNodes | bool | `true` | Prefer one drms per node (a soft topology spread constraint on the hostname). |
 | drms.topologySpreadConstraints | list | `[]` | Extra topology spread constraints for drms pods. |
+| drms.strategy | object | `{}` | The Deployment's `strategy`: how a changed drms pod rolls out. Empty is Kubernetes' default. With fewer than four drms that default starts a new one before it stops an old one, so it needs room for one more: on a pool that is full, the rollout never finishes. Set `{rollingUpdate: {maxSurge: 0, maxUnavailable: 1}}` there: one drms at a time is stopped first, then replaced. |
 | drms.podDisruptionBudget.enabled | bool | `false` | Create a PodDisruptionBudget for drms, so a node drain takes them one at a time. |
 | drms.podDisruptionBudget.maxUnavailable | int | `1` | How many drms may be down during a voluntary disruption. A number or a percentage. |
 | drms.extraEnv | list | `[]` | Extra environment variables for the drms container. |

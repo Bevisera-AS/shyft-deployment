@@ -98,6 +98,19 @@ tests:
       - equal: {path: spec.template.spec.priorityClassName, value: low}
       - equal: {path: spec.template.spec.terminationGracePeriodSeconds, value: 45}
 
+  - it: leaves the rollout strategy to Kubernetes by default
+    template: templates/drms-deployment.yaml
+    asserts:
+      - notExists: {path: spec.strategy}
+
+  - it: takes a rollout strategy, for a pool with no room for one more drms
+    template: templates/drms-deployment.yaml
+    set:
+      drms.strategy:
+        rollingUpdate: {maxSurge: 0, maxUnavailable: 1}
+    asserts:
+      - equal: {path: spec.strategy, value: {rollingUpdate: {maxSurge: 0, maxUnavailable: 1}}}
+
   - it: keeps the chart version out of the pod, so a chart-only upgrade does not restart it
     template: templates/drms-deployment.yaml
     chart:

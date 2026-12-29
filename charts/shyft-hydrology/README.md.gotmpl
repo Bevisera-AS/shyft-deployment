@@ -58,6 +58,10 @@ Each service listens on `basePort + 2·n`:
 | stm | 7 | 20014 | yes |
 | goal_function | 8 | 20016 | yes |
 
+The eight services in the Service share one pod. If one of them is down, the other seven still answer and
+a connection to that one is refused: the Service keeps the pod while it is not Ready. This is tested inside
+a cluster. A cloud load balancer decides with its own health checks, which has not been tested.
+
 **From a pod in the cluster.** Shyft's Python `HydroServiceConfig` reads two variables:
 
 ```sh
@@ -121,7 +125,9 @@ again within 5 seconds. So:
 
 ## Tests
 
-`helm test` runs a read-only check: every core service must answer through the Service.
+`helm test` runs a read-only check: every core service must answer through the Service. It does not check the
+drms: a drms pod is Ready as soon as it listens, registered with task or not. One that cannot register keeps
+logging `Failed to register`, and only a model run shows that it can take work.
 
 The test pods run the Shyft image. It is amd64 only, so on a cluster with arm64 nodes give the workloads and
 the tests a node selector (`core.nodeSelector`, `drms.nodeSelector`, `tests.nodeSelector`), and tolerations
@@ -135,9 +141,14 @@ the databases. Use it on a fresh install or in CI, not on a system with real dat
 
 The chart version is the chart's own SemVer: {{ template "chart.version" . }} deploys Shyft
 {{ template "chart.appVersion" . }} (`appVersion`). While it is 0.x, a minor version may change values in ways
-that need your attention: the changelog says how. A chart upgrade restarts
-the core pod and keeps the data. Moving to another Shyft major may need a database migration that this chart
-does not do: read the Shyft release notes first.
+that need your attention: the changelog says how.
+
+An upgrade keeps the data. It restarts the core pod only when the pod's definition changes: another Shyft
+image, changed values, or a chart change to the pod itself. All eight services are down while it restarts.
+With fewer than four drms, a drms rollout needs room for one more drms: see `drms.strategy`.
+
+Moving to another Shyft major may need a database migration that this chart does not do: read the Shyft
+release notes first.
 
 {{ template "chart.valuesSection" . }}
 

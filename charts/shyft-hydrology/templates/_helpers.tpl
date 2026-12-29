@@ -25,11 +25,12 @@ name plus its revision hash must fit in a 63-character label.
 
 {{/*
 Selector labels of one component. They are immutable on the StatefulSet and the Deployment: do not add to them.
+Quoted: a release may be called "on" or "true", which YAML would read as a boolean, and a label is a string.
 Context: dict "root" $ "component" "core"|"drms"|"test"
 */}}
 {{- define "shyft.selectorLabels" -}}
-app.kubernetes.io/name: {{ include "shyft.name" .root }}
-app.kubernetes.io/instance: {{ .root.Release.Name }}
+app.kubernetes.io/name: {{ include "shyft.name" .root | quote }}
+app.kubernetes.io/instance: {{ .root.Release.Name | quote }}
 app.kubernetes.io/component: {{ .component }}
 {{- end }}
 

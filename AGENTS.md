@@ -62,10 +62,10 @@ mise.toml                every tool, pinned, and every task (`mise tasks` lists 
 | `kind-up` / `kind-down` | 3-node kind with Calico |
 | `load-image` | put the chart's Shyft image on the kind workers: each pulls it, in parallel |
 | `e2e` | what CI runs on kind: `ct-install` (`ct install --upgrade` per `ci/` file, runs the helm tests), then `test` |
-| `test [name]` | every `hack/*-test.sh`, or one: `mise run test drms` (also `persistence`, `networkpolicy`, `existing-claims`) |
+| `test [name]` | every `hack/*-test.sh`, or one: `mise run test drms` (also `persistence`, `networkpolicy`, `existing-claims`, `service`) |
 | `upstream-drms` | not in e2e: what a dead drms registration costs upstream. Run after a Shyft bump |
 | `dump` | diagnostics into `.tmp/dump/` |
-| `render [profile]` | render an `examples/` profile: `mise run render sigma2-nird` |
+| `render [profile]` | render an `examples/` profile as manifests to apply, without the helm test pods: `mise run render sigma2-nird` |
 
 Knobs, from the environment: `KIND_NODE_IMAGE`, `MISE_KUBECTL_VERSION` (match the cluster's minor), `K8S_VERSIONS`.
 
@@ -89,6 +89,15 @@ Read from upstream source at tag 37.3.0-1.1 and checked against the image. Detai
   and the AWS controller's source; untested on a cloud). Not with `networkPolicy.clientPeers`: behind an NLB
   with IP targets or Azure's default `Cluster` policy, the pod sees the load balancer's or a node's address.
   Say what was tested and what is only documented: nothing here has run on AWS, Azure or NIRD.
+- The Service sets `publishNotReadyAddresses: true`, on purpose. The core pod is its only endpoint and is
+  Ready only when all eight services are: without it, one service down takes the other seven out of the
+  Service and stops the drms registering (`hack/service-test.sh`). The pod itself stays not Ready, so
+  `helm --wait` and rollouts still wait. Tested in the cluster only: a cloud load balancer has its own health
+  checks.
+- The core StatefulSet is `podManagementPolicy: Parallel`, on purpose. With the default, `OrderedReady`, it
+  does not replace a pod that never became Ready, even after an upgrade that fixes it (seen on kind 1.37;
+  Kubernetes calls it forced rollback). With one pod nothing else changes: an update still stops the old pod
+  before it starts the new one (`hack/service-test.sh`). The field is immutable, like `volumeClaimTemplates`.
 - Configuration is Shyft's own environment: `SHYFT_SERVICE_BASE_PORT`, `SHYFT_SERVICE_ROOT`,
   `SHYFT_SERVICE_INTERFACE`, `SHYFT_SERVICE_HOST`. Core containers get no host: they share a pod and use
   `localhost`.
@@ -119,6 +128,9 @@ Read from upstream source at tag 37.3.0-1.1 and checked against the image. Detai
   purpose: do not "fix" it. Releases `prod` and `prod-shyft-hydrology` share every name in a namespace, so a
   later one takes over a retained claim (the README says so). Renaming the StatefulSet would disconnect every
   install whose claim it created; one with `persistence.var.existingClaim` keeps its claim.
+- Quote a string from the user that stands alone as a value: labels, `shyft.fullname`, claim, class and
+  account names. `on`, `true` and `123` are valid names, YAML reads them as a boolean or a number, and
+  Kubernetes refuses them where it wants a string.
 - Never `{{-` on the line after `---`. No `{{` inside YAML comments. No `{{- /* */}}`: explain rendered YAML
   with YAML comments, they are useful in `helm get manifest`.
 - `.helmignore` patterns for top-level directories are anchored (`/tests/`): a bare `tests/` also drops
@@ -151,7 +163,14 @@ Read from upstream source at tag 37.3.0-1.1 and checked against the image. Detai
 - Snapshots change only via `mise run snapshot-update`; give the reason in the commit message.
 - `examples/` are kubeconform-only: they need NIRD/cloud resources.
 - A NetworkPolicy test needs a connection that must be refused next to each one that must work
-  (`hack/networkpolicy-test.sh`): a cluster that enforces nothing passes every "it connects" test.
+  (`hack/networkpolicy-test.sh`): a cluster that enforces nothing passes every "it connects" test. `probe`
+  tells `blocked` (no answer: what a policy does) from `closed` (refused: nothing listens), and fails the
+  test on any other end, such as a name that does not resolve.
+- `wait_registered` does not wait for `Successfully registered` alone: a drms prints it only in its first
+  10 seconds, and registers silently after that. It is a wait, not a proof: only a `model_run` shows that a
+  drms registered.
+- `helm upgrade` without a values flag reuses the release's values. A test that undoes a `--set` needs
+  `--reset-values` (`hack/service-test.sh`).
 - kind runs Calico, not kindnet (`.github/kind-config.yaml` says why).
 - `persistence-test.sh` and `existing-claims-test.sh` run in namespaces that enforce the `restricted` Pod
   Security Standard: a new pod or container must keep meeting it.

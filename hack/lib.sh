@@ -62,8 +62,14 @@ fingerprint() { k exec -i "$(core_pod)" -c task -- python3 - <"$ROOT/hack/finger
 # image: the Shyft image the chart deploys. Probe pods use it too: it is already on the nodes and has Python.
 image() { "$ROOT/hack/image.sh"; }
 
-# can_connect <pod name> <labels> <host> <port>: run a throwaway pod that opens one TCP connection.
-can_connect() {
+# probe <pod name> <labels> <host> <port>: run a throwaway pod that opens one TCP connection, and print how
+# that ended:
+#   connects
+#   blocked   no answer in 5 seconds. That is what a NetworkPolicy does: Calico drops the packets
+#   closed    refused: nothing listens on that port, or the Service has no endpoint to send it to
+# Any other end (a name that does not resolve, a probe that crashed) fails the test, and the probe pod stays
+# for its log.
+probe() {
   local name=$1 labels=$2 host=$3 port=$4
   k delete pod "$name" --ignore-not-found --wait >/dev/null
   k run "$name" --image "$(image)" --image-pull-policy IfNotPresent --restart Never --labels "$labels" \
@@ -73,41 +79,72 @@ s = socket.socket()
 s.settimeout(5)
 try:
     s.connect(('$host', $port))
-except OSError as e:
+except TimeoutError as e:
+    print('no answer:', e)
+    sys.exit(3)
+except ConnectionRefusedError as e:
     print('refused:', e)
-    sys.exit(1)
+    sys.exit(4)
 print('connected')
 " >/dev/null
-  local phase deadline=$((SECONDS + 90))
+  local phase code deadline=$((SECONDS + 90))
   while :; do
     phase=$(k get pod "$name" -o jsonpath='{.status.phase}')
     case "$phase" in Succeeded | Failed) break ;; esac
     [ $SECONDS -lt $deadline ] || break
     sleep 1
   done
-  k delete pod "$name" --wait=false >/dev/null
-  case "$phase" in
-    Succeeded) return 0 ;;
-    Failed) return 1 ;;
-    *) fail "probe pod $name ended in phase '$phase'" ;;
+  code=$(k get pod "$name" -o jsonpath='{.status.containerStatuses[0].state.terminated.exitCode}')
+  case "$phase:$code" in
+    Succeeded:0) echo connects ;;
+    Failed:3) echo blocked ;;
+    Failed:4) echo closed ;;
+    *) fail "probe pod $name ended in phase '$phase' with exit code '$code': $(k logs "$name" --tail 5 2>&1)" ;;
   esac
+  k delete pod "$name" --wait=false >/dev/null
+}
+
+# expect <connects|blocked|closed> <what it shows> <probe arguments…>
+expect() {
+  local want=$1 what=$2 got
+  shift 2
+  got=$(probe "$@")
+  [ "$got" = "$want" ] || fail "$what: expected '$want', got '$got'"
+  echo "ok  $what: $got"
 }
 
 # --- drms helpers, for drms-test.sh and drms-dead-registration.sh
 
 drms_pods() { k get pods -l app.kubernetes.io/component=drms -o name --field-selector=status.phase=Running; }
 
-# Task has no API that lists its drms. A drms says so in its log, and task says so when one is unreachable.
+# Task has no API that lists its drms, so their logs have to do. A drms says "Successfully registered" only
+# when that happens in its first 10 seconds. Later it registers silently, and only its failures show: "Failed
+# to register", every 5 to 11 seconds (measured on kind). So the drms count as registered when each said so,
+# or when the same pods have logged no new failure for 25 seconds. Task says so when a drms is unreachable.
+# That makes this a wait, not a proof: a drms that logs nothing at all passes too. Follow it with a model_run.
 wait_registered() {
-  local want=$1 pod deadline=$((SECONDS + 120))
+  local want=$1 pod pods n said fails seen='' quiet=$SECONDS deadline=$((SECONDS + 120))
   while :; do
-    local ok=0 n=0
-    for pod in $(drms_pods); do
+    pods=$(drms_pods)
+    n=0 said=0 fails=0
+    for pod in $pods; do
       n=$((n + 1))
-      if k logs "$pod" | grep -q 'Successfully registered'; then ok=$((ok + 1)); fi
+      if k logs "$pod" | grep -q 'Successfully registered'; then said=$((said + 1)); fi
+      fails=$((fails + $(k logs "$pod" | grep -c 'Failed to register' || true)))
     done
-    if [ "$n" = "$want" ] && [ "$ok" = "$want" ]; then return 0; fi
-    [ $SECONDS -lt $deadline ] || fail "expected $want registered drms, saw $ok of $n"
+    if [ "$n" = "$want" ]; then
+      [ "$said" = "$want" ] && return 0
+      if [ "$pods $fails" != "$seen" ]; then
+        seen="$pods $fails"
+        quiet=$SECONDS
+      elif [ $((SECONDS - quiet)) -ge 25 ]; then
+        return 0
+      fi
+    else
+      seen=''
+    fi
+    [ $SECONDS -lt $deadline ] ||
+      fail "expected $want registered drms: $n running, $said said so, $fails failed registrations in their logs"
     sleep 2
   done
 }
