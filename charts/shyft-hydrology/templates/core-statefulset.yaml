@@ -5,6 +5,9 @@
 {{- if and $data.enabled (not $data.existingClaim) }}
 {{- fail "persistence.data.enabled needs persistence.data.existingClaim: the chart does not create the input data claim" }}
 {{- end }}
+{{- if and (not $var.enabled) $var.existingClaim }}
+{{- fail (printf "persistence.var.enabled is false, but persistence.var.existingClaim names %s: the databases would go to an emptyDir, and that claim would stay unused. Set persistence.var.enabled to true, or clear persistence.var.existingClaim." $var.existingClaim) }}
+{{- end }}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -14,23 +17,23 @@ metadata:
 spec:
   # One pod is the single writer of every database. Do not scale it.
   replicas: 1
-  serviceName: {{ $fullname }}
+  # With one pod, Parallel changes one thing: an upgrade replaces a pod that is not Ready. The default,
+  # OrderedReady, first waits for that pod to become Ready, so no upgrade could repair a service that cannot start.
+  podManagementPolicy: Parallel
+  serviceName: {{ $fullname | quote }}
   selector:
     matchLabels:
       {{- include "shyft.selectorLabels" $core | nindent 6 }}
   template:
     metadata:
       labels:
-        {{- include "shyft.labels" $core | nindent 8 }}
-        {{- with .Values.core.podLabels }}
-        {{- toYaml . | nindent 8 }}
-        {{- end }}
+        {{- include "shyft.podLabels" (dict "root" . "component" "core" "podLabels" .Values.core.podLabels "path" "core.podLabels") | nindent 8 }}
       {{- with .Values.core.podAnnotations }}
       annotations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
     spec:
-      serviceAccountName: {{ include "shyft.serviceAccountName" . }}
+      serviceAccountName: {{ include "shyft.serviceAccountName" . | quote }}
       automountServiceAccountToken: false
       # Service links would inject <SERVICE>_SERVICE_HOST variables. For a Service called "shyft" that is
       # SHYFT_SERVICE_HOST, which Shyft reads as its own setting.
@@ -42,7 +45,7 @@ spec:
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       {{- with .Values.core.priorityClassName }}
-      priorityClassName: {{ . }}
+      priorityClassName: {{ . | quote }}
       {{- end }}
       terminationGracePeriodSeconds: {{ .Values.core.terminationGracePeriodSeconds }}
       # One container per service, as in upstream's podman pod. They find each other on localhost,
@@ -57,6 +60,7 @@ spec:
           "service" $service
           "env" $env
           "extraEnv" $.Values.core.extraEnv
+          "envPath" "core.extraEnv"
           "resources" (get $.Values.core.resources $service)
           "path" (printf "core.resources.%s" $service)
           "var" true
@@ -71,12 +75,12 @@ spec:
         {{- else if $var.existingClaim }}
         - name: var
           persistentVolumeClaim:
-            claimName: {{ $var.existingClaim }}
+            claimName: {{ $var.existingClaim | quote }}
         {{- end }}
         {{- if $data.enabled }}
         - name: data
           persistentVolumeClaim:
-            claimName: {{ $data.existingClaim }}
+            claimName: {{ $data.existingClaim | quote }}
             readOnly: {{ $data.readOnly }}
         {{- end }}
       {{- with .Values.core.nodeSelector }}
@@ -100,7 +104,7 @@ spec:
         accessModes:
           {{- toYaml $var.accessModes | nindent 10 }}
         {{- with $var.storageClass }}
-        storageClassName: {{ . }}
+        storageClassName: {{ . | quote }}
         {{- end }}
         resources:
           requests:

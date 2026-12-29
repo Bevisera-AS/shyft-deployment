@@ -62,10 +62,10 @@ mise.toml                every tool, pinned, and every task (`mise tasks` lists 
 | `kind-up` / `kind-down` | 3-node kind with Calico |
 | `load-image` | put the chart's Shyft image on the kind workers: each pulls it, in parallel |
 | `e2e` | what CI runs on kind: `ct-install` (`ct install --upgrade` per `ci/` file, runs the helm tests), then `test` |
-| `test [name]` | every `hack/*-test.sh`, or one: `mise run test drms` (also `persistence`, `networkpolicy`, `existing-claims`) |
+| `test [name]` | every `hack/*-test.sh`, or one: `mise run test drms` (also `persistence`, `networkpolicy`, `existing-claims`, `service`) |
 | `upstream-drms` | not in e2e: what a dead drms registration costs upstream. Run after a Shyft bump |
 | `dump` | diagnostics into `.tmp/dump/` |
-| `render [profile]` | render an `examples/` profile: `mise run render sigma2-nird` |
+| `render [profile]` | render an `examples/` profile as manifests to apply, without the helm test pods: `mise run render sigma2-nird` |
 
 Knobs, from the environment: `KIND_NODE_IMAGE`, `MISE_KUBECTL_VERSION` (match the cluster's minor), `K8S_VERSIONS`.
 
@@ -85,6 +85,19 @@ Read from upstream source at tag 37.3.0-1.1 and checked against the image. Detai
   load balancer. `service.yaml` refuses a load balancer unless `service.cloud` names the cloud, that cloud's
   internal annotation is present, and no exposure annotation it knows, for any cloud, says otherwise: on AWS a
   public `scheme` wins over the older `internal: "true"`. The chart cannot see the cloud; NOTES says so.
+  Clients are narrowed with `service.loadBalancerSourceRanges` (cloud firewall rules, per the providers' docs
+  and the AWS controller's source; untested on a cloud). Not with `networkPolicy.clientPeers`: behind an NLB
+  with IP targets or Azure's default `Cluster` policy, the pod sees the load balancer's or a node's address.
+  Say what was tested and what is only documented: nothing here has run on AWS, Azure or NIRD.
+- The Service sets `publishNotReadyAddresses: true`, on purpose. The core pod is its only endpoint and is
+  Ready only when all eight services are: without it, one service down takes the other seven out of the
+  Service and stops the drms registering (`hack/service-test.sh`). The pod itself stays not Ready, so
+  `helm --wait` and rollouts still wait. Tested in the cluster only: a cloud load balancer has its own health
+  checks.
+- The core StatefulSet is `podManagementPolicy: Parallel`, on purpose. With the default, `OrderedReady`, it
+  does not replace a pod that never became Ready, even after an upgrade that fixes it (seen on kind 1.37;
+  Kubernetes calls it forced rollback). With one pod nothing else changes: an update still stops the old pod
+  before it starts the new one (`hack/service-test.sh`). The field is immutable, like `volumeClaimTemplates`.
 - Configuration is Shyft's own environment: `SHYFT_SERVICE_BASE_PORT`, `SHYFT_SERVICE_ROOT`,
   `SHYFT_SERVICE_INTERFACE`, `SHYFT_SERVICE_HOST`. Core containers get no host: they share a pod and use
   `localhost`.
@@ -92,7 +105,7 @@ Read from upstream source at tag 37.3.0-1.1 and checked against the image. Detai
   Service named `shyft`, and Shyft reads that variable.
 - Volumes: `var` is `SHYFT_SERVICE_ROOT` at `/shyft-var`, DBs in `<root>/<svc>/db`; `data` is optional input at
   `/shyft-data`. `core` is a 1-replica StatefulSet, single writer. `volumeClaimTemplates` are immutable:
-  changing them breaks upgrades. Ask first.
+  changing them breaks upgrades. Ask first. Shyft 28 used the same layout: a Shyft 28 claim is never `var`.
 - `drms` is a stateless Deployment. It needs `--interface $(POD_IP)` (with `0.0.0.0` it registers task's host
   instead of its own) and `--host <core service>`. Re-registers every 5 s; unregisters on SIGTERM.
 - drms registrations never expire, and task has no API to list them. A drms killed without SIGTERM (OOM, node
@@ -111,6 +124,13 @@ Read from upstream source at tag 37.3.0-1.1 and checked against the image. Detai
   maps say `# @schema additionalProperties: true` and hide their default children with `# @schema hidden`;
   lists of Kubernetes objects carry no item type. `tests/schema_test.yaml` shows both directions.
 - Helpers are `shyft.*`; one container definition in `_container.tpl`; ports only from `_ports.tpl`.
+- `shyft.fullname` follows `helm create`'s pattern (truncated at 40, not 63: the helper says why), kept on
+  purpose: do not "fix" it. Releases `prod` and `prod-shyft-hydrology` share every name in a namespace, so a
+  later one takes over a retained claim (the README says so). Renaming the StatefulSet would disconnect every
+  install whose claim it created; one with `persistence.var.existingClaim` keeps its claim.
+- Quote a string from the user that stands alone as a value: labels, `shyft.fullname`, claim, class and
+  account names. `on`, `true` and `123` are valid names, YAML reads them as a boolean or a number, and
+  Kubernetes refuses them where it wants a string.
 - Never `{{-` on the line after `---`. No `{{` inside YAML comments. No `{{- /* */}}`: explain rendered YAML
   with YAML comments, they are useful in `helm get manifest`.
 - `.helmignore` patterns for top-level directories are anchored (`/tests/`): a bare `tests/` also drops
@@ -124,6 +144,13 @@ Read from upstream source at tag 37.3.0-1.1 and checked against the image. Detai
 - Anything a workload pod needs in order to be scheduled, the helm test pods need too (`tests.nodeSelector`,
   `tests.tolerations`, `tests.affinity`).
 - uid/gid in `securityContext` only from the verified image config (1000:1000 for 37.3.0-1.1).
+- Workload pod templates take `shyft.podLabels`, never `shyft.labels`: no `helm.sh/chart` in a workload pod
+  (`helm test` pods have no controller to roll, and keep it). A changed pod label replaces the pods, and the
+  core pod is every service at once: a chart-only release must not restart it.
+- The user's `podLabels` and `extraEnv` cannot override what the chart sets. `shyft.podLabels` renders the
+  pod's labels as one map: a chart label in `podLabels` must have the chart's value, and `helm.sh/chart` is
+  refused. `_container.tpl` refuses an `extraEnv` name the chart sets. A label or variable the chart starts
+  setting is covered automatically.
 
 ## Tests
 
@@ -136,7 +163,14 @@ Read from upstream source at tag 37.3.0-1.1 and checked against the image. Detai
 - Snapshots change only via `mise run snapshot-update`; give the reason in the commit message.
 - `examples/` are kubeconform-only: they need NIRD/cloud resources.
 - A NetworkPolicy test needs a connection that must be refused next to each one that must work
-  (`hack/networkpolicy-test.sh`): a cluster that enforces nothing passes every "it connects" test.
+  (`hack/networkpolicy-test.sh`): a cluster that enforces nothing passes every "it connects" test. `probe`
+  tells `blocked` (no answer: what a policy does) from `closed` (refused: nothing listens), and fails the
+  test on any other end, such as a name that does not resolve.
+- `wait_registered` does not wait for `Successfully registered` alone: a drms prints it only in its first
+  10 seconds, and registers silently after that. It is a wait, not a proof: only a `model_run` shows that a
+  drms registered.
+- `helm upgrade` without a values flag reuses the release's values. A test that undoes a `--set` needs
+  `--reset-values` (`hack/service-test.sh`).
 - kind runs Calico, not kindnet (`.github/kind-config.yaml` says why).
 - `persistence-test.sh` and `existing-claims-test.sh` run in namespaces that enforce the `restricted` Pod
   Security Standard: a new pod or container must keep meeting it.
@@ -148,8 +182,9 @@ Read from upstream source at tag 37.3.0-1.1 and checked against the image. Detai
   up on every chart change (`mise run check-version`): patch for fixes and a Shyft patch bump, minor for
   features, a new Shyft line, or a change that breaks values, selectors or PVCs (0.x allows that; the
   changelog says what to do). From 1.0.0 on, breaking changes take a major.
-- Chart upgrades keep data (`hack/persistence-test.sh`). Migrating databases between Shyft majors is not the
-  chart's job.
+- Chart upgrades keep data (`hack/persistence-test.sh`, which upgrades from the newest release tag
+  `shyft-hydrology-<version>`: on a release run `origin/master` is the commit under test). Migrating databases
+  between Shyft majors is not the chart's job.
 - `appVersion` is the exact Shyft image tag the chart deploys and was tested with, e.g. `"37.3.0-1.1"`.
   `image.tag` is empty by default and overrides it (`| default .Chart.AppVersion`, the one exception to "no
   `| default`": it is Helm's own idiom). Renovate bumps `appVersion` (`# renovate:` comment); repository renames

@@ -17,6 +17,13 @@ tests:
             app.kubernetes.io/instance: shyft-hydrology
             app.kubernetes.io/component: core
 
+  # One pod is behind all eight ports, and it is Ready only when every service is. hack/service-test.sh
+  # shows what this buys on a cluster.
+  - it: keeps the pod in the Service while one of its services is not ready
+    template: templates/service.yaml
+    asserts:
+      - equal: {path: spec.publishNotReadyAddresses, value: true}
+
   - it: refuses a load balancer without service.cloud
     template: templates/service.yaml
     set:
@@ -297,3 +304,22 @@ tests:
           pattern: That is an IP address. It must be an address of your private network
       - notMatchRegexRaw:
           pattern: aws elbv2
+
+  - it: passes the load balancer source ranges through
+    template: templates/service.yaml
+    set:
+      service:
+        type: LoadBalancer
+        cloud: aws
+        annotations:
+          service.beta.kubernetes.io/aws-load-balancer-scheme: internal
+        loadBalancerSourceRanges: [10.1.0.0/24, 10.2.0.0/24]
+    asserts:
+      - equal: {path: spec.loadBalancerSourceRanges, value: [10.1.0.0/24, 10.2.0.0/24]}
+
+  - it: leaves the source ranges out of a ClusterIP Service
+    template: templates/service.yaml
+    set:
+      service.loadBalancerSourceRanges: [10.1.0.0/24]
+    asserts:
+      - notExists: {path: spec.loadBalancerSourceRanges}

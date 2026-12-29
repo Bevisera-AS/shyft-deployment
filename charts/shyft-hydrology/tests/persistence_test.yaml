@@ -56,6 +56,18 @@ tests:
           path: spec.template.spec.volumes
           content: {name: var, emptyDir: {}}
 
+  # A recovery values file that names the claim, layered over one that turned persistence off: Shyft would
+  # start on empty databases, and the install would succeed.
+  - it: refuses an existing claim while persistence is off
+    template: templates/core-statefulset.yaml
+    set:
+      persistence.var:
+        enabled: false
+        existingClaim: shyft-var
+    asserts:
+      - failedTemplate:
+          errorPattern: "persistence.var.enabled is false, but persistence.var.existingClaim names shyft-var"
+
   - it: mounts every core container's databases and /tmp, and nothing else by default
     template: templates/core-statefulset.yaml
     asserts:

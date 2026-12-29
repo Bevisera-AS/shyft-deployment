@@ -10,22 +10,23 @@ metadata:
     {{- include "shyft.labels" $drms | nindent 4 }}
 spec:
   replicas: {{ .Values.drms.replicaCount }}
+  {{- with .Values.drms.strategy }}
+  strategy:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
   selector:
     matchLabels:
       {{- include "shyft.selectorLabels" $drms | nindent 6 }}
   template:
     metadata:
       labels:
-        {{- include "shyft.labels" $drms | nindent 8 }}
-        {{- with .Values.drms.podLabels }}
-        {{- toYaml . | nindent 8 }}
-        {{- end }}
+        {{- include "shyft.podLabels" (dict "root" . "component" "drms" "podLabels" .Values.drms.podLabels "path" "drms.podLabels") | nindent 8 }}
       {{- with .Values.drms.podAnnotations }}
       annotations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
     spec:
-      serviceAccountName: {{ include "shyft.serviceAccountName" . }}
+      serviceAccountName: {{ include "shyft.serviceAccountName" . | quote }}
       automountServiceAccountToken: false
       enableServiceLinks: false
       {{- with .Values.imagePullSecrets }}
@@ -35,7 +36,7 @@ spec:
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       {{- with .Values.drms.priorityClassName }}
-      priorityClassName: {{ . }}
+      priorityClassName: {{ . | quote }}
       {{- end }}
       terminationGracePeriodSeconds: {{ .Values.drms.terminationGracePeriodSeconds }}
       # A drms registers "<interface>:<port>" with task, so it listens on its own pod IP: with 0.0.0.0 it
@@ -47,6 +48,7 @@ spec:
           "args" (list "--interface" "$(POD_IP)" "--host" $fullname "--root-dir" "/tmp")
           "env" (list (dict "name" "POD_IP" "valueFrom" (dict "fieldRef" (dict "fieldPath" "status.podIP"))))
           "extraEnv" .Values.drms.extraEnv
+          "envPath" "drms.extraEnv"
           "resources" .Values.drms.resources
           "path" "drms.resources"
           "var" false
@@ -57,7 +59,7 @@ spec:
         {{- if and $data.enabled $data.mountInDrms }}
         - name: data
           persistentVolumeClaim:
-            claimName: {{ $data.existingClaim }}
+            claimName: {{ $data.existingClaim | quote }}
             readOnly: {{ $data.readOnly }}
         {{- end }}
       {{- if or .Values.drms.spreadAcrossNodes .Values.drms.topologySpreadConstraints }}
