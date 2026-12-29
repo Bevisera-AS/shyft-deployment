@@ -18,7 +18,7 @@ while the work runs: tick boxes as items finish. It becomes history when the wor
 | Guards | In `_helpers.tpl`, beside `shyft.loadBalancerProblem`: a route without `webApi.enabled`, the web API without a Secret, or an Ingress without `tls` each fail with the value to set |
 | CI | kind-up installs the Gateway API standard CRDs (pinned v1.6.x, with a Renovate comment), so an HTTPRoute installs. No controller: the API server and kubeconform check the route, and the data path is tested through the Service |
 | kubeconform | A CRD schema location pinned by commit, for HTTPRoute |
-| Version | 0.1.0: a feature means a minor bump, above both master's 0.0.4 and the licence branch's 0.0.5 |
+| Version | 0.1.99: the temporary target requested on 2026-12-29, based on master's 0.1.0 |
 
 ## Steps
 
@@ -43,7 +43,7 @@ while the work runs: tick boxes as items finish. It becomes history when the wor
 - [ ] Guards in `_helpers.tpl`
 - [ ] `NOTES.txt`: the URL, that credentials are required, and that the API can write and delete
 - [ ] `values.yaml`, then `mise run docs schema`
-- [ ] `Chart.yaml` 0.1.0; `CHANGELOG.md` `## [0.1.0]`, under "Added"
+- [ ] `Chart.yaml` 0.1.99; `CHANGELOG.md` `## [0.1.99]`, with implemented features under "Added"
 
 ### 3. Tests
 
