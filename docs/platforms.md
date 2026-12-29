@@ -13,7 +13,7 @@ What changes against today's setup ([Zenodo 17813414](https://doi.org/10.5281/ze
 
 | Today | With the chart |
 |---|---|
-| Shyft 28.0.0 | Shyft 37.3. The chart does not deploy Shyft 28: upstream no longer publishes that image |
+| Shyft 28.0.0 | Shyft 37.4. The chart does not deploy Shyft 28: upstream no longer publishes that image |
 | `shyftservices`: seven services started in the background of one container | one container per service in the `core` pod; each restarts on its own |
 | `shyftdtss`: its own Deployment | a container in the same `core` pod, with its own resources. It stays reachable through the Service while another service is down, but restarts with the pod |
 | `shyftdrms`: Deployment of 8, Service on port 20008 while drms listens on 22008 | Deployment of 8, no Service: each drms registers its pod IP with task |
@@ -28,8 +28,8 @@ Steps:
 
    ```sh
    skopeo copy \
-     docker://registry.gitlab.com/shyft-os/shyft/fedora44-shyft-app:37.3.0-1.1 \
-     docker://<sigma2 registry>/<project>/fedora44-shyft-app:37.3.0-1.1
+     docker://registry.gitlab.com/shyft-os/shyft/fedora44-shyft-app:37.4.0-1.1 \
+     docker://<sigma2 registry>/<project>/fedora44-shyft-app:37.4.0-1.1
    ```
 
    Keep the tag: it is the chart's `appVersion`. Renovate cannot see the mirror, so repeat this when `appVersion` moves.

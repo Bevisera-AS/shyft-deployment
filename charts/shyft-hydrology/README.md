@@ -1,6 +1,6 @@
 # shyft-hydrology
 
-![Version: 0.1.0](https://img.shields.io/badge/Version-0.1.0-informational?style=flat-square)  ![AppVersion: 37.3.0-1.1](https://img.shields.io/badge/AppVersion-37.3.0--1.1-informational?style=flat-square)
+![Version: 0.1.1](https://img.shields.io/badge/Version-0.1.1-informational?style=flat-square)  ![AppVersion: 37.4.0-1.1](https://img.shields.io/badge/AppVersion-37.4.0--1.1-informational?style=flat-square)
 
 Shyft hydrology micro-services with a persistent core and scalable drms compute nodes.
 
@@ -27,7 +27,7 @@ task and re-registers every 5 seconds, so drms pods can come and go.
 
 ```sh
 helm repo add shyft https://bevisera-as.github.io/shyft-deployment
-helm install shyft-hydrology shyft/shyft-hydrology --version 0.1.0 --namespace shyft --create-namespace
+helm install shyft-hydrology shyft/shyft-hydrology --version 0.1.1 --namespace shyft --create-namespace
 helm test shyft-hydrology --namespace shyft
 ```
 
@@ -139,8 +139,8 @@ the databases. Use it on a fresh install or in CI, not on a system with real dat
 
 ## Upgrades
 
-The chart version is the chart's own SemVer: 0.1.0 deploys Shyft
-37.3.0-1.1 (`appVersion`). While it is 0.x, a minor version may change values in ways
+The chart version is the chart's own SemVer: 0.1.1 deploys Shyft
+37.4.0-1.1 (`appVersion`). While it is 0.x, a minor version may change values in ways
 that need your attention: the changelog says how.
 
 An upgrade keeps the data. It restarts the core pod only when the pod's definition changes: another Shyft
