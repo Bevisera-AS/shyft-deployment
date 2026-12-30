@@ -23,16 +23,23 @@ What changes against today's setup ([Zenodo 17813414](https://doi.org/10.5281/ze
 
 Steps:
 
-1. **Mirror the image.** NIRD pulls only from Sigma2's registry. Copy the image there and put the copy's
-   name in `image.repository`:
+1. **Mirror the image.** NIRD pulls only from Sigma2's registry. Read the tag and digest from the release's
+   `shyft.bevisera.com/default-image` annotation in `Chart.yaml`. Copy that digest and verify it at the
+   destination before setting `image.repository` to the mirror's repository:
 
    ```sh
-   skopeo copy \
-     docker://registry.gitlab.com/shyft-os/shyft/fedora44-shyft-app:37.4.0-1.1 \
-     docker://<sigma2 registry>/<project>/fedora44-shyft-app:37.4.0-1.1
+   upstream=registry.gitlab.com/shyft-os/shyft/fedora44-shyft-app
+   mirror='<sigma2-registry>/<project>/fedora44-shyft-app'
+   tag=37.4.0-1.1
+   digest=sha256:c79502dc94168337a7a3f6418a085b373e1d6edaef722ed86733672aa60ef993
+   skopeo copy --all --preserve-digests "docker://$upstream@$digest" "docker://$mirror:$tag"
+   skopeo inspect --raw "docker://$mirror@$digest" | sha256sum
    ```
 
-   Keep the tag: it is the chart's `appVersion`. Renovate cannot see the mirror, so repeat this when `appVersion` moves.
+   `--all` retains the full index if the image has one. Stop if the copy fails or the hash differs from
+   the digest. Leave `image.tag` and `image.digest` empty to use the chart pin. Repeat for every new pin.
+   For a repository migration use `helm upgrade --reset-then-reuse-values` and pass the new repository if
+   the release has a saved `image.repository` override.
 2. **Databases.** Create a new, empty claim for `persistence.var.existingClaim` (the profile calls it
    `shyft-var-37`), and keep the input data claim. Do not reuse the claim Shyft 28 mounts at `/shyft-var`:
    the chart mounts a claim's root as Shyft's root, and Shyft 37 keeps its databases at the same paths

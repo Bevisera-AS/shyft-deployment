@@ -3,7 +3,7 @@ name: shyft-hydrology
 description: Shyft hydrology micro-services with a persistent core and scalable drms compute nodes
 type: application
 # The chart's own SemVer, independent of Shyft's. Rules: AGENTS.md, "Versions and releases".
-version: 0.1.1
+version: 0.1.2
 # The Shyft image the chart deploys and was tested with: its tag in upstream's registry. Renovate bumps it.
 # renovate: datasource=docker depName=registry.gitlab.com/shyft-os/shyft/fedora44-shyft-app
 appVersion: "37.4.0-1.1"
@@ -24,3 +24,5 @@ keywords:
 annotations:
   # Chart.yaml has no licence field; Artifact Hub reads this. The text is LICENSE, packaged with the chart.
   artifacthub.io/license: MIT
+  # Verified against the upstream registry for linux/amd64. Change this with appVersion.
+  shyft.bevisera.com/default-image: "37.4.0-1.1@sha256:c79502dc94168337a7a3f6418a085b373e1d6edaef722ed86733672aa60ef993"

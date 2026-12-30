@@ -29,6 +29,7 @@ args=(
 log "install on the existing claims"
 install "$CHART" "${args[@]}"
 helm_test
+persistence_fixture seed-stm
 [ "$(k get persistentvolumeclaim -o name | wc -l | tr -d ' ')" = 2 ] || fail "the chart created a claim of its own"
 
 log "the input data volume is mounted in every core container, and writable"
@@ -42,7 +43,7 @@ log "uninstall, reinstall on the same claims"
 helm uninstall "$RELEASE" --namespace "$NS" --wait >/dev/null
 [ "$(k get persistentvolumeclaim -o name | wc -l | tr -d ' ')" = 2 ] || fail "helm uninstall removed a claim"
 install "$CHART" "${args[@]}"
-[ "$(fingerprint)" = "$before" ] || fail "data changed across uninstall and reinstall"
+expect_fingerprint "$before" 'across uninstall and reinstall'
 [ "$(k exec "$(core_pod)" -c task -- cat /shyft-data/marker)" = forcing-data ] || fail "input data lost"
 echo "same data after the reinstall"
 

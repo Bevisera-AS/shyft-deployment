@@ -1,0 +1,60 @@
+suite: image selection
+tests:
+  - it: pins the default image in all workloads and test pods
+    set:
+      tests.modelRun.enabled: true
+    asserts:
+      - template: templates/core-statefulset.yaml
+        matchRegex:
+          path: spec.template.spec.containers[*].image
+          pattern: &default '^registry\.gitlab\.com/shyft-os/shyft/fedora[^:]+:[^@]+@sha256:[a-f0-9]{64}$'
+      - template: templates/drms-deployment.yaml
+        matchRegex: {path: 'spec.template.spec.containers[0].image', pattern: *default}
+      - template: templates/tests/test-connection.yaml
+        matchRegex: {path: 'spec.containers[0].image', pattern: *default}
+      - template: templates/tests/test-model-run.yaml
+        matchRegex: {path: 'spec.containers[0].image', pattern: *default}
+
+  - it: requires an updated pin if appVersion changes by itself
+    chart:
+      appVersion: 98.0.0-1.0
+    asserts:
+      - failedTemplate:
+          errorPattern: 'must pair appVersion with its verified sha256 digest'
+
+  - it: keeps the pin on a repository override with tag and digest cleared
+    template: templates/core-statefulset.yaml
+    set:
+      image: {repository: mirror.example/shyft, tag: '', digest: ''}
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[*].image
+          pattern: '^mirror\.example/shyft:[^@]+@sha256:[a-f0-9]{64}$'
+
+  - it: does not attach a digest to an explicit tag
+    template: templates/core-statefulset.yaml
+    set:
+      image: {repository: mirror.example/shyft, tag: alternate, digest: ''}
+    asserts:
+      - equal: {path: 'spec.template.spec.containers[*].image', value: 'mirror.example/shyft:alternate'}
+
+  - it: uses the explicit digest alone when the tag is empty
+    template: templates/core-statefulset.yaml
+    set:
+      image:
+        repository: mirror.example/shyft
+        tag: ''
+        digest: &digest sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[*].image
+          value: mirror.example/shyft@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+  - it: uses the explicit tag and digest together
+    template: templates/core-statefulset.yaml
+    set:
+      image: {repository: mirror.example/shyft, tag: alternate, digest: *digest}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[*].image
+          value: mirror.example/shyft:alternate@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa

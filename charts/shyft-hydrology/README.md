@@ -1,6 +1,6 @@
 # shyft-hydrology
 
-![Version: 0.1.1](https://img.shields.io/badge/Version-0.1.1-informational?style=flat-square)  ![AppVersion: 37.4.0-1.1](https://img.shields.io/badge/AppVersion-37.4.0--1.1-informational?style=flat-square)
+![Version: 0.1.2](https://img.shields.io/badge/Version-0.1.2-informational?style=flat-square)  ![AppVersion: 37.4.0-1.1](https://img.shields.io/badge/AppVersion-37.4.0--1.1-informational?style=flat-square)
 
 Shyft hydrology micro-services with a persistent core and scalable drms compute nodes.
 
@@ -27,7 +27,7 @@ task and re-registers every 5 seconds, so drms pods can come and go.
 
 ```sh
 helm repo add shyft https://bevisera-as.github.io/shyft-deployment
-helm install shyft-hydrology shyft/shyft-hydrology --version 0.1.1 --namespace shyft --create-namespace
+helm install shyft-hydrology shyft/shyft-hydrology --version 0.1.2 --namespace shyft --create-namespace --wait
 helm test shyft-hydrology --namespace shyft
 ```
 
@@ -58,9 +58,10 @@ Each service listens on `basePort + 2·n`:
 | stm | 7 | 20014 | yes |
 | goal_function | 8 | 20016 | yes |
 
-The eight services in the Service share one pod. If one of them is down, the other seven still answer and
-a connection to that one is refused: the Service keeps the pod while it is not Ready. This is tested inside
-a cluster. A cloud load balancer decides with its own health checks, which has not been tested.
+The eight services in the Service share one pod. With `publishNotReadyAddresses: true`, the Service keeps
+publishing that pod while it is NotReady. If a single service stops listening, the other seven can still
+answer. Use `helm upgrade --wait` to wait for the pod to be Ready. The Service behaviour is tested on kind.
+Cloud load balancers have their own health checks, which have yet to be tested.
 
 **From a pod in the cluster.** Shyft's Python `HydroServiceConfig` reads two variables:
 
@@ -103,13 +104,12 @@ command that shows the address; check that it is private.
 Change `drms.replicaCount`. A new drms registers with task within seconds. A drms that is stopped
 normally unregisters first.
 
-Task never expires a registration. A drms that dies without a chance to unregister (out of memory, a lost
-node, a spot instance reclaimed) stays in task's queue. Each time task picks it, the run waits about 2
-seconds and moves on to the next one. Restarting the core pod clears the queue; the live drms pods register
-again within 5 seconds. So:
+In the upstream registration code, task has no expiry timer. A drms that dies before unregistering can
+remain in the queue. Task waits for its health check and retries with the next worker. Restarting the core
+pod clears the queue, and live workers register again on their next heartbeat.
 
-- Do not run drms on spot or preemptible nodes.
-- A run that is on a drms when it dies fails. Task does not retry it; submit it again.
+Use workers that are not subject to spot or preemptible interruption. Task does not retry a run that loses
+its worker mid-computation. Before resubmitting, check for partial outputs from the interrupted run.
 
 ## Security
 
@@ -139,13 +139,42 @@ the databases. Use it on a fresh install or in CI, not on a system with real dat
 
 ## Upgrades
 
-The chart version is the chart's own SemVer: 0.1.1 deploys Shyft
+The chart version is the chart's own SemVer: 0.1.2 deploys Shyft
 37.4.0-1.1 (`appVersion`). While it is 0.x, a minor version may change values in ways
 that need your attention: the changelog says how.
 
 An upgrade keeps the data. It restarts the core pod only when the pod's definition changes: another Shyft
 image, changed values, or a chart change to the pod itself. All eight services are down while it restarts.
 With fewer than four drms, a drms rollout needs room for one more drms: see `drms.strategy`.
+
+### Image pins and overrides
+
+The chart's `Chart.yaml` pairs `appVersion` with a verified image digest. By default core, drms and the
+Helm tests all pull that digest. A repository override keeps the pin, so a mirror must serve the same
+digest. Pinning fixes the image identity for a pull. Access still depends on the registry retaining the
+image. Installing the first chart with a default pin replaces the core pod even if the image bytes match
+the old tag.
+
+For upgrades, `--reset-then-reuse-values` starts with the new chart defaults and reapplies your saved
+overrides. The first command keeps a saved pin. The second replaces it. The third clears both image
+overrides and returns to the chart pin. They all retain unrelated overrides. The replacement keeps any
+saved tag as a label in the reference. The new digest decides which image is pulled.
+
+```sh
+helm upgrade shyft-hydrology shyft/shyft-hydrology -n shyft --wait --reset-then-reuse-values
+helm upgrade shyft-hydrology shyft/shyft-hydrology -n shyft --wait --reset-then-reuse-values \
+  --set-string "image.digest=${verified_digest:?set the verified digest}"
+helm upgrade shyft-hydrology shyft/shyft-hydrology -n shyft --wait --reset-then-reuse-values \
+  --set-string 'image.tag=,image.digest='
+```
+
+If you previously customised `image.repository`, pass the new repository explicitly or remove the old
+repository override from your values file and upgrade with `--reset-values -f my-values.yaml`. Avoid
+`--reuse-values` for a repository migration because it can also carry forward the old chart's defaults.
+
+Install notes show the selected image. Compare it with the image IDs under each pod's
+`status.containerStatuses` (`kubectl -n shyft get pod shyft-hydrology-core-0 -o yaml`). An image index can
+resolve to its platform manifest, so compare the running platform's digest when applicable.
 
 Moving to another Shyft major may need a database migration that this chart does not do: read the Shyft
 release notes first.
@@ -164,8 +193,8 @@ release notes first.
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | image.repository | string | `"registry.gitlab.com/shyft-os/shyft/fedora44-shyft-app"` | Shyft image repository. Sigma2 can only pull from its own registry: mirror the image and set this. |
-| image.tag | string | `""` | Shyft image tag. Empty: the chart's `appVersion`, the image it was tested with. Set it only to run another build of the same Shyft line. |
-| image.digest | string | `""` | Optional image digest (`sha256:…`). When set, the image is pulled by digest and the tag is informational. |
+| image.tag | string | `""` | Optional image tag. A tag alone pulls that tag. When both tag and digest are empty, the chart uses its verified default tag and digest. Set an override only to run a compatible build. |
+| image.digest | string | `""` | Optional image digest (`sha256:…`). An explicit digest controls the pull. If you also supply a tag, it is informational. A digest alone pulls without a tag. |
 | image.pullPolicy | string | `"IfNotPresent"` | Image pull policy. |
 | imagePullSecrets | list | `[]` | Pull secrets for the image, as a list of `{name: …}`. |
 
@@ -262,7 +291,7 @@ release notes first.
 | probes.liveness.periodSeconds | int | `10` | Seconds between liveness probes. |
 | probes.liveness.failureThreshold | int | `6` | Liveness probes that may fail before the container is restarted. |
 | probes.readiness.periodSeconds | int | `5` | Seconds between readiness probes. |
-| probes.readiness.failureThreshold | int | `3` | Readiness probes that may fail before the pod is taken out of the Service. |
+| probes.readiness.failureThreshold | int | `3` | Consecutive probe failures before the pod becomes NotReady. The Service still publishes it. |
 
 ### 10. Tests
 

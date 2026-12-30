@@ -1,9 +1,16 @@
 # Shyft services: what the chart relies on
 
-Reference for whoever changes the chart. Everything here was read from upstream at tag `37.3.0-1.1`
-([`examples/hydrology/service/`](https://gitlab.com/shyft-os/shyft/-/tree/37.3.0-1.1/examples/hydrology/service))
-or observed in the image `registry.gitlab.com/shyft-os/shyft/fedora44-shyft-app:37.3.0-1.1`. When Shyft is
-bumped, check it again: the chart's tests cover the parts marked **tested**.
+The chart targets Shyft `37.4.0-1.1` (upstream commit `886e7aef`). Rechecked the service layout, port and
+environment handling, drms registration, and task run code against the tagged
+[`service`](https://gitlab.com/shyft-os/shyft/-/tree/37.4.0-1.1/examples/hydrology/service) and
+[`task`](https://gitlab.com/shyft-os/shyft/-/tree/37.4.0-1.1/examples/hydrology/task) sources. Those trees did
+not change between `37.3.0-1.1` and `37.4.0-1.1`.
+
+The current upstream registry manifest is `sha256:c79502dc94168337a7a3f6418a085b373e1d6edaef722ed86733672aa60ef993`,
+a single Linux amd64 image with image user `ci`. The `37.4.0-1.1` image passed both kind lanes on the
+[0.1.1 release commit](https://github.com/Bevisera-AS/shyft-deployment/actions/runs/52611689303).
+The parts marked **tested** refer to the named scenario and its scope. The kind runs do not verify the
+real platform profiles or a production workload.
 
 ## Services
 
@@ -76,27 +83,54 @@ Task keeps the list of drms in memory. There is no API to read it.
 Why `--interface` must be the pod IP: the drms registers `<interface>:<port>`. With `0.0.0.0` it registers
 `<--host>:<port>` instead, which is task's own address.
 
-A registration never expires. If a drms dies without unregistering, task still picks it: the health check
-times out after 1 second, task logs `Failed to connect to drms client`, waits another second and takes the
-next one. The entry stays until someone unregisters it or task restarts. `mise run upstream-drms` checks this
-(not in CI; run it after a Shyft bump): it registers an unreachable address and counts the retries. If
-upstream adds an expiry, that check fails and the spot-instance advice in the chart README can be dropped.
+The source has no registration expiry. If a drms dies without unregistering, task can still pick it: the
+health-check client timeout is 1 second, and after a failure task logs `Failed to connect to drms client`,
+puts the worker back in the queue and sleeps another second. The queue is local to task and a restart
+clears it.
 
-A run does not survive losing its drms: the call raises, task logs the exception and returns `false` to the
-client. Nothing retries (`fx_run_model` in `examples/hydrology/task/run.py`).
+Run `mise run upstream-drms` after every Shyft image change. It observes an unreachable registration over
+a few runs, reports timing, and checks the result of restarting task. The scale-down test's shorter positive
+control establishes that its counter can see the message. A bounded run does not prove that registrations
+never expire. Consult the source and logs if the message is absent. Expiry would not by itself make
+interrupted computations safe.
+
+On kind 1.37 with the `37.4.0-1.1` pin above, the 30 December 2026 run observed two failed connections in
+three completed model runs. After restarting task, three more runs finished with no failed connection in
+the new log window. The scale-down test also passed its separate positive log control.
+
+The current source reports a failed run when the drms call fails and has no automatic retry. The checks
+above do not exercise active-run failure, resubmission or partial output recovery.
 
 Statistics (`drms_stats` in the run arguments) are written by the drms straight to dtss, at the address the
 client put in `dtss_host_port`. That address must resolve from a drms pod, so it must be the core Service,
 not `localhost` (**tested**: the model-run helm test reads the statistics back).
 
+## Persistence checks
+
+The kind persistence and existing-claim scenarios compare data before and after lifecycle changes, without
+reseeding in between. Every covered service must return a non-empty fixture:
+
+| Store | What is compared |
+|---|---|
+| task | Demo task identity, base model reference, labels, JSON and case records |
+| rmd (`gcd/db`) | Catchment IDs and triangle vertices of the demo cells |
+| parameter | Map keys, two Kirchner coefficients and precipitation scale |
+| state | Cell identity and Kirchner discharge state |
+| goal_function | Target IDs, catchment indexes and scaling factors |
+| stm | One synthetic system and its market area's identity and JSON |
+| dtss | Every stored time, ordered sample, axis bounds and point interpretation of the demo discharge and evaporation outputs |
+
+Model IDs, names, creation or modification times and stored JSON from the six model services are also
+compared. The dtss hashes describe series contents, excluding storage timestamps. Other fields and forcing
+series remain outside coverage, as do numerical accuracy, power-loss durability and storage-loss recovery.
+
 ## The image
 
 | | |
 |---|---|
-| User | `ci`, uid 1000, gid 1000 (`wheel`). The image config names the user, so `runAsUser` must be numeric |
+| User | Image config names `ci`; the chart uses numeric uid and gid 1000 to meet `runAsNonRoot` |
 | Architecture | amd64 only |
-| Size | 1.0 GB compressed, 2.9 GB unpacked |
-| Python | 3.14; `PYTHONPATH=/opt/shyft` |
+| Python | Demo and service modules are under `/opt/shyft` |
 | Demo code | `/opt/shyft/hydrology/demo/`: `fill_dummy_data.py`, `run_model.py`. The model-run test imports it |
 | Tools | `bash`, `curl`, `timeout`. No `nc` |
 
@@ -104,14 +138,15 @@ It runs with a read-only root filesystem, no capabilities and any uid, as long a
 root are writable. `/tmp` is needed for `/tmp/shyft-hydro-app.log`, the error log that `logging_config.ini`
 opens at start.
 
-Upstream's registry keeps only a few tags per repository: the Shyft 28 image that Sigma2's setup used is
-gone. Mirror the images you depend on.
+The Shyft 28 image that Sigma2's setup used is gone. A digest pin selects identical image bytes on pull
+while the registry still serves that digest. It does not ensure image retention. Mirror images you depend on.
 
 ## Resource behaviour
 
 - An idle service uses about 200 MiB. The core pod idles at about 1.7 GiB.
 - Under the CI workload (the demo model, five model runs) every service peaked at 130–185 MiB, a drms at
-  about 130 MiB and a helm test pod at about 140 MiB (cgroup `memory.peak`, kind, 2026-11-19). The chart's
+  about 130 MiB and a helm test pod at about 140 MiB (historical cgroup `memory.peak`, Shyft 37.3, kind,
+  2026-11-19). The chart's
   default memory limits (1 GiB, dstm 2 GiB, dtss 4 GiB, drms 2 GiB, test pods 512 MiB) leave room for that
   many times over; they are not production sizes.
 - dtss and dstm each set a cache target of 10 GiB, and dtss an index cache of 4 GiB. They grow with use. A

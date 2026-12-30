@@ -81,14 +81,21 @@ default
 {{- end }}
 
 {{/*
-The Shyft image, by tag or by tag and digest.
+The chart pins its own image in metadata so old coalesced Helm values cannot retain an old default pin.
+An explicit tag or digest selects the user's image instead, even when the override came from a saved release.
 */}}
 {{- define "shyft.image" -}}
-{{- $tag := .Values.image.tag | default .Chart.AppVersion -}}
-{{- if .Values.image.digest -}}
-{{- printf "%s:%s@%s" .Values.image.repository $tag .Values.image.digest -}}
+{{- $image := .Values.image -}}
+{{- if and (not $image.tag) (not $image.digest) -}}
+{{- $pin := index .Chart.Annotations "shyft.bevisera.com/default-image" -}}
+{{- if not (and (hasPrefix (printf "%s@" .Chart.AppVersion) $pin) (regexMatch "^[^@]+@sha256:[a-f0-9]{64}$" $pin)) -}}
+{{- fail "Chart.yaml: shyft.bevisera.com/default-image must pair appVersion with its verified sha256 digest" -}}
+{{- end -}}
+{{- printf "%s:%s" $image.repository $pin -}}
 {{- else -}}
-{{- printf "%s:%s" .Values.image.repository $tag -}}
+{{- $image.repository -}}
+{{- with $image.tag }}:{{ . }}{{ end -}}
+{{- with $image.digest }}@{{ . }}{{ end -}}
 {{- end -}}
 {{- end }}
 

@@ -40,7 +40,10 @@ model_run
 # --reset-values: without it Helm would keep the 6Mi.
 log "give dstm its memory back: the upgrade replaces the pod that never became Ready"
 uid=$(k get pod "$(core_pod)" -o jsonpath='{.metadata.uid}')
-install "$CHART" --reset-values
+# Helm's watcher can fail on the old pod's intentional CrashLoopBackOff before the controller replaces it.
+# Apply the upgrade, then wait for Kubernetes to finish rolling out the new StatefulSet revision.
+helm upgrade "$RELEASE" "$CHART" --namespace "$NS" --reset-values --wait=hookOnly --timeout "$HELM_TIMEOUT" >/dev/null
+k rollout status "statefulset/${RELEASE}-core" --timeout "$HELM_TIMEOUT" >/dev/null
 [ "$(k get pod "$(core_pod)" -o jsonpath='{.metadata.uid}')" != "$uid" ] || fail "the upgrade did not replace the core pod"
 [ "$(ready_containers | wc -w | tr -d ' ')" = 8 ] || fail "expected 8 ready core containers, saw: $(ready_containers)"
 expect connects "pod -> dstm" probe app=probe "$RELEASE" $((base + 12))
