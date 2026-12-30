@@ -16,8 +16,10 @@ log "scale up to 3: task hands work to each of them in turn"
 scale 3
 wait_registered 3
 for _ in 1 2 3; do model_run; done
-for pod in $(drms_pods); do
-  k logs "$pod" | grep -q 'Extract attr' || fail "$pod took no run: it is not in task's queue, or cannot reach dtss"
+pods=$(drms_pods)
+for pod in $pods; do
+  logs=$(k logs "$pod") || fail "could not read logs for $pod"
+  [[ "$logs" == *'Extract attr'* ]] || fail "$pod took no run: it is not in task's queue, or cannot reach dtss"
 done
 echo "all 3 drms took a run and stored statistics in dtss"
 
@@ -26,7 +28,20 @@ since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 scale 1
 wait_registered 1
 for _ in 1 2 3; do model_run; done
-[ "$(unreachable_since "$since")" = 0 ] || fail "task still tries a drms that was scaled away"
+tries=$(unreachable_since "$since") || fail "could not read task logs after scale-down"
+[ "$tries" = 0 ] || fail "task still tries a drms that was scaled away"
 echo "3 runs on the remaining drms, task tried no dead one"
+
+log "validate the log check: an unreachable registration must produce the expected task message"
+# Use a later timestamp than the completed scale-down check, even at one-second timestamp precision.
+sleep 1
+since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+register_unreachable_drms
+for _ in 1 2 3; do
+  model_run
+  tries=$(unreachable_since "$since") || fail "could not read task logs for the positive control"
+  [ "$tries" = 0 ] || break
+done
+[ "$tries" -gt 0 ] || fail "the unreachable registration produced no matching task log in the control window"
 
 log "PASS drms"

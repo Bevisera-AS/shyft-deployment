@@ -115,7 +115,9 @@ expect() {
 
 # --- drms helpers, for drms-test.sh and drms-dead-registration.sh
 
-drms_pods() { k get pods -l app.kubernetes.io/component=drms -o name --field-selector=status.phase=Running; }
+drms_pods() { k get pods -l app.kubernetes.io/component=drms -o name --field-selector=status.phase=Running "$@"; }
+
+log_count() { awk -v event="$1" 'index($0, event) { n++ } END { print n+0 }'; }
 
 # Task has no API that lists its drms, so their logs have to do. A drms says "Successfully registered" only
 # when that happens in its first 10 seconds. Later it registers silently, and only its failures show: "Failed
@@ -123,16 +125,29 @@ drms_pods() { k get pods -l app.kubernetes.io/component=drms -o name --field-sel
 # or when the same pods have logged no new failure for 25 seconds. Task says so when a drms is unreachable.
 # That makes this a wait, not a proof: a drms that logs nothing at all passes too. Follow it with a model_run.
 wait_registered() {
-  local want=$1 pod pods n said fails seen='' quiet=$SECONDS deadline=$((SECONDS + 120))
-  while :; do
-    pods=$(drms_pods)
+  local want=$1 pod pods logs n=0 said=0 fails=0 poll_ok last_error=''
+  local seen='' quiet=$SECONDS deadline=$((SECONDS + 120))
+  while [ "$SECONDS" -lt "$deadline" ]; do
     n=0 said=0 fails=0
-    for pod in $pods; do
-      n=$((n + 1))
-      if k logs "$pod" | grep -q 'Successfully registered'; then said=$((said + 1)); fi
-      fails=$((fails + $(k logs "$pod" | grep -c 'Failed to register' || true)))
-    done
-    if [ "$n" = "$want" ]; then
+    poll_ok=true
+    if pods=$(drms_pods --request-timeout="$((deadline - SECONDS))s" 2>&1); then
+      for pod in $pods; do
+        n=$((n + 1))
+        [ "$SECONDS" -lt "$deadline" ] || break
+        if ! logs=$(k logs "$pod" --request-timeout="$((deadline - SECONDS))s" 2>&1); then
+          last_error="could not read logs for $pod: $logs"
+          poll_ok=false
+          break
+        fi
+        if [[ "$logs" == *'Successfully registered'* ]]; then said=$((said + 1)); fi
+        fails=$((fails + $(log_count 'Failed to register' <<<"$logs")))
+      done
+    else
+      last_error="could not list drms pods: $pods"
+      poll_ok=false
+    fi
+    [ "$SECONDS" -lt "$deadline" ] || break
+    if [ "$poll_ok" = true ] && [ "$n" = "$want" ]; then
       [ "$said" = "$want" ] && return 0
       if [ "$pods $fails" != "$seen" ]; then
         seen="$pods $fails"
@@ -143,12 +158,15 @@ wait_registered() {
     else
       seen=''
     fi
-    [ $SECONDS -lt $deadline ] ||
-      fail "expected $want registered drms: $n running, $said said so, $fails failed registrations in their logs"
     sleep 2
   done
+  fail "expected $want registered drms: last poll saw $n pods, $said said so, $fails failed registrations${last_error:+; $last_error}"
 }
-unreachable_since() { k logs "$(core_pod)" -c task --since-time "$1" | grep -c 'Failed to connect to drms client' || true; }
+unreachable_since() {
+  local logs
+  logs=$(k logs "$(core_pod)" -c task --since-time "$1") || return
+  log_count 'Failed to connect to drms client' <<<"$logs"
+}
 scale() {
   install "$CHART" --set tests.modelRun.enabled=true --set drms.replicaCount="$1"
   k rollout status "deployment/${RELEASE}-drms" --timeout "$HELM_TIMEOUT" >/dev/null
@@ -160,4 +178,8 @@ from hydrology.service.config import HydroServiceConfig
 from hydrology.task.fx import register_drms_node, unregister_drms_node
 tc = HydroServiceConfig().task.client()
 $1"
+}
+
+register_unreachable_drms() {
+  task "assert register_drms_node(tc, '10.255.255.1:1'), 'could not register the unreachable drms'"
 }
