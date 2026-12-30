@@ -3,6 +3,12 @@
 Chart changes, following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Chart versions are independent of the Shyft version (`appVersion` in `Chart.yaml`).
 
+## [0.1.2] - 2026-12-30
+
+### Changed
+
+* Bump the chart version as a placeholder for upcoming changes.
+
 ## [0.1.1] - 2026-12-29
 
 ### Changed
