@@ -105,7 +105,7 @@ bash -euo pipefail -c 'source hack/lib.sh; NS=test; wait_registered 1'
 # The third poll fails before the original quiet interval can end. A fresh interval takes four polls.
 [ "$(cat "$TEST_DIR/reads")" -eq 7 ]
 
-TEST_MODE=timeout
+TEST_MODE='timeout'
 echo 0 >"$TEST_DIR/reads"
 check_failure 'could not read logs for pod/worker-1: Successfully registered' \
   bash -euo pipefail -c 'source hack/lib.sh; NS=test; wait_registered 1'

@@ -11,7 +11,8 @@ calico=${CALICO_VERSION:?CALICO_VERSION is not set; run this through mise run ki
 export KUBECONFIG="$PWD/.tmp/kubeconfig"
 mkdir -p .tmp
 
-if kind get clusters 2>/dev/null | grep -qx "$cluster"; then
+clusters=$(kind get clusters)
+if grep -Fxq -- "$cluster" <<<"$clusters"; then
   kind export kubeconfig --name "$cluster"
 else
   kind create cluster --name "$cluster" --image "$image" --config .github/kind-config.yaml

@@ -48,7 +48,7 @@
       "groupName": "GitHub Actions"
     },
     {
-      "description": "mise's tags are v2026.11.7; the mise-action version input takes 2026.11.7",
+      "description": "The mise-action version input drops the leading v from mise release tags",
       "matchDepNames": [
         "jdx/mise"
       ],

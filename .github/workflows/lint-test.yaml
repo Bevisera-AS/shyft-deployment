@@ -22,10 +22,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c  # v5.2.6
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7  # v5.8.0
         with:
           # renovate: datasource=github-releases depName=jdx/mise
-          version: 2026.11.7
+          version: 2026.12.21
       - run: mise run lint-actions
 
   chart:
@@ -37,10 +37,10 @@ jobs:
         with:
           fetch-depth: 0  # ct compares with origin/master
           persist-credentials: false
-      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c  # v5.2.6
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7  # v5.8.0
         with:
           # renovate: datasource=github-releases depName=jdx/mise
-          version: 2026.11.7
+          version: 2026.12.21
       - name: README.md and values.schema.json are up to date
         run: mise run check-generated
       - run: mise run lint
@@ -74,10 +74,10 @@ jobs:
         with:
           fetch-depth: 0  # ct upgrades from origin/master; hack/persistence-test.sh from the newest release tag
           persist-credentials: false
-      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c  # v5.2.6
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7  # v5.8.0
         with:
           # renovate: datasource=github-releases depName=jdx/mise
-          version: 2026.11.7
+          version: 2026.12.21
       - run: mise run kind-up
       - run: mise run load-image
       # What `mise run e2e` does, one step per test, so each shows on its own. `mise run lint` checks that every

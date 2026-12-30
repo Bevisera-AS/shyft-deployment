@@ -7,6 +7,8 @@ draft: 7
 indent: 2
 # Strict: a key that is not in values.yaml is an error. Free-form maps say `additionalProperties: true`.
 noAdditionalProperties: true
+# Preserve the chart's existing value types when regenerating with helm-values-schema-json v3.
+nullable: none
 useHelmDocs: true
 schemaRoot:
   title: shyft-hydrology values
