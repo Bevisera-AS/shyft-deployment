@@ -3,6 +3,33 @@ entries:
   shyft-hydrology:
   - annotations:
       artifacthub.io/license: MIT
+      shyft.bevisera.com/default-image: 37.4.0-1.1@sha256:c79502dc94168337a7a3f6418a085b373e1d6edaef722ed86733672aa60ef993
+    apiVersion: v2
+    appVersion: 37.4.0-1.1
+    created: "2026-12-30T04:30:46.965633881Z"
+    description: Shyft hydrology micro-services with a persistent core and scalable
+      drms compute nodes
+    digest: 09e2815b35aad8b0a762f1348e678e80753e5b00d1f6dc055329a8e25b796af5
+    home: https://github.com/Bevisera-AS/shyft-deployment
+    keywords:
+    - shyft
+    - hydrology
+    - time-series
+    - hpc
+    kubeVersion: '>=1.30.0-0'
+    maintainers:
+    - name: Bevisera AS
+      url: https://bevisera.com
+    name: shyft-hydrology
+    sources:
+    - https://github.com/Bevisera-AS/shyft-deployment
+    - https://gitlab.com/shyft-os/shyft
+    type: application
+    urls:
+    - https://github.com/Bevisera-AS/shyft-deployment/releases/download/shyft-hydrology-0.1.2/shyft-hydrology-0.1.2.tgz
+    version: 0.1.2
+  - annotations:
+      artifacthub.io/license: MIT
     apiVersion: v2
     appVersion: 37.4.0-1.1
     created: "2026-12-29T21:07:57.729596137Z"
@@ -100,4 +127,4 @@ entries:
     urls:
     - https://github.com/Bevisera-AS/shyft-deployment/releases/download/shyft-hydrology-0.0.4/shyft-hydrology-0.0.4.tgz
     version: 0.0.4
-generated: "2026-12-29T21:07:57.729612531Z"
+generated: "2026-12-30T04:30:46.96565976Z"
