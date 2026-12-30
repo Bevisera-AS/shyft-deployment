@@ -11,6 +11,7 @@ Chart versions are independent of the Shyft version (`appVersion` in `Chart.yaml
   and interrupts all eight core services, even when the image bytes are identical.
 * An explicit `image.digest` with an empty `image.tag` now renders without a tag. Existing digest overrides
   still control the pull.
+* Clarify Service reachability during partial outages and the limits of worker recovery and Helm tests.
 
 ## [0.1.1] - 2026-12-29
 

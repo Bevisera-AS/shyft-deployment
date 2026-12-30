@@ -33,7 +33,8 @@ The repository moved from `lazyoldbear/shyft-deployment` on 2026-11-19. The old 
 
 ## Develop
 
-You need Docker and [mise](https://mise.jdx.dev). Everything else is pinned in `mise.toml`.
+Chart users need Helm and a Kubernetes cluster. Docker, kind and [mise](https://mise.jdx.dev) are for local
+development and CI. The development tools are pinned in `mise.toml`.
 
 ```sh
 mise trust && mise install
@@ -46,16 +47,11 @@ mise run kind-down
 refuse to run against anything else. The Shyft image is amd64 only; on an Apple Silicon Mac it runs under
 emulation, which is slower but works.
 
-**Why CI is more complex than usual.** Most Helm chart repositories build CI from ready-made actions
-(`chart-testing-action`, `kind-action`) and test little beyond "the chart installs". This repository
-deliberately does not:
-- The workflows only check out the code, install the pinned tools and call mise tasks.
-- The logic lives in `mise.toml` and `hack/`, so the same commands run on a laptop and in CI.
-- `hack/*-test.sh` check what installing cannot show: data survives upgrades, network policies refuse
-  connections, drms nodes take work.
-
-That is more code than usual. It is affordable because most of it is written and maintained by an AI coding
-agent. If you maintain this without one, the conventional setup may suit you better.
+The workflows call the same mise tasks used locally. Static checks validate manifests against Kubernetes
+schemas from 1.30. Pull requests run kind on 1.37, and releases run both 1.34 and 1.37. The kind tests check
+that data survives lifecycle changes, network policies allow and refuse the intended connections, and
+registered drms workers can finish model runs. See [platform notes](docs/platforms.md) for the outstanding
+live validation.
 
 Rules for humans and agents: [AGENTS.md](AGENTS.md).
 What the chart relies on in Shyft: [docs/shyft-services.md](docs/shyft-services.md).

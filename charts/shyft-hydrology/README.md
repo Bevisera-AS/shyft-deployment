@@ -58,9 +58,10 @@ Each service listens on `basePort + 2·n`:
 | stm | 7 | 20014 | yes |
 | goal_function | 8 | 20016 | yes |
 
-The eight services in the Service share one pod. If one of them is down, the other seven still answer and
-a connection to that one is refused: the Service keeps the pod while it is not Ready. This is tested inside
-a cluster. A cloud load balancer decides with its own health checks, which has not been tested.
+The eight services in the Service share one pod. With `publishNotReadyAddresses: true`, the Service keeps
+publishing that pod while it is NotReady. If a single service stops listening, the other seven can still
+answer. Helm waits for the pod to be Ready during a rollout. The Service behaviour is tested on kind.
+Cloud load balancers have their own health checks, which have yet to be tested.
 
 **From a pod in the cluster.** Shyft's Python `HydroServiceConfig` reads two variables:
 
@@ -103,13 +104,12 @@ command that shows the address; check that it is private.
 Change `drms.replicaCount`. A new drms registers with task within seconds. A drms that is stopped
 normally unregisters first.
 
-Task never expires a registration. A drms that dies without a chance to unregister (out of memory, a lost
-node, a spot instance reclaimed) stays in task's queue. Each time task picks it, the run waits about 2
-seconds and moves on to the next one. Restarting the core pod clears the queue; the live drms pods register
-again within 5 seconds. So:
+In the upstream registration code, task has no expiry timer. A drms that dies before unregistering can
+remain in the queue. Task waits for its health check and retries with the next worker. Restarting the core
+pod clears the queue, and live workers register again on their next heartbeat.
 
-- Do not run drms on spot or preemptible nodes.
-- A run that is on a drms when it dies fails. Task does not retry it; submit it again.
+Use workers that are not subject to spot or preemptible interruption. Task does not retry a run that loses
+its worker mid-computation. Before resubmitting, check for partial outputs from the interrupted run.
 
 ## Security
 

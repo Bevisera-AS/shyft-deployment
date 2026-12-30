@@ -2,15 +2,19 @@
 
 ## Actual testing
 
-Needs be done.
+Render and validate the platform profiles in CI. Kind runs exercise the chart on Kubernetes 1.34 and 1.37.
+Live testing on Sigma2 NIRD, EKS and AKS is deferred under SHYFT-R09 pending a decision about the first
+platform. See [platform notes](docs/platforms.md) for the open questions.
 
 ## Ingress
 
-Needs be done.
+The native Shyft ports use a binary protocol and cannot be routed by HTTP Ingress or HTTPRoute.
+[Draft PR #11](https://github.com/Bevisera-AS/shyft-deployment/pull/11) separately proposes an optional
+authenticated DTSS HTTP listener on a distinct web port.
 
 ## Spec-driven harness
 
-Not started. A larger attempt (requirement syntax, JSON export, audit) was removed on 2026-11-12. This is
+Parked. A larger attempt (requirement syntax, JSON export, audit) was removed on 2026-11-12. This is
 the small replacement: write the requirements once, in Lean, and have CI hold every rendered chart against
 them.
 

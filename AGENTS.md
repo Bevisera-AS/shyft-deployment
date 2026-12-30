@@ -74,7 +74,7 @@ Before pushing: `mise run check`. Chart changes: also `mise run kind-up`, `mise 
 
 ## Shyft invariants (do not "fix")
 
-Read from upstream source at tag 37.3.0-1.1 and checked against the image. Details and sources:
+Rechecked against upstream source at tag `37.4.0-1.1`. Runtime observations and their scope are in
 [docs/shyft-services.md](docs/shyft-services.md).
 
 - Port = `basePort + 2·rel`; `+1` is a web port Shyft never starts. `rel` is hard-coded upstream; only
@@ -108,10 +108,10 @@ Read from upstream source at tag 37.3.0-1.1 and checked against the image. Detai
   changing them breaks upgrades. Ask first. Shyft 28 used the same layout: a Shyft 28 claim is never `var`.
 - `drms` is a stateless Deployment. It needs `--interface $(POD_IP)` (with `0.0.0.0` it registers task's host
   instead of its own) and `--host <core service>`. Re-registers every 5 s; unregisters on SIGTERM.
-- drms registrations never expire, and task has no API to list them. A drms killed without SIGTERM (OOM, node
-  loss, spot reclaim) stays queued and costs about 2 s per lookup until task restarts. A run on a drms that
-  dies fails and is not retried. `mise run upstream-drms` (`hack/drms-dead-registration.sh`) pins this down; it is not in CI, so run it after
-  every Shyft bump. While it passes, no spot advice.
+- Task has no registration expiry or listing API in this version. A drms killed without unregistering can
+  remain queued. A failed health check delays a lookup, and an interrupted run is not retried. Keep the
+  manual `mise run upstream-drms` check after every image bump. The `drms-test.sh` positive log control
+  validates the counter only. Neither check demonstrates active-run recovery or spot safety.
 - The image runs as `ci` (1000:1000), is amd64 only, and needs a writable `/tmp`.
 
 ## Chart conventions
@@ -143,7 +143,7 @@ Read from upstream source at tag 37.3.0-1.1 and checked against the image. Detai
   rebuild it from `repository` and `tag`, that drops `image.digest`.
 - Anything a workload pod needs in order to be scheduled, the helm test pods need too (`tests.nodeSelector`,
   `tests.tolerations`, `tests.affinity`).
-- uid/gid in `securityContext` only from the verified image config (1000:1000 for 37.3.0-1.1).
+- Keep `securityContext` aligned with the verified image user and numeric uid/gid. See `docs/shyft-services.md`.
 - Workload pod templates take `shyft.podLabels`, never `shyft.labels`: no `helm.sh/chart` in a workload pod
   (`helm test` pods have no controller to roll, and keep it). A changed pod label replaces the pods, and the
   core pod is every service at once: a chart-only release must not restart it.
@@ -209,8 +209,7 @@ Read from upstream source at tag 37.3.0-1.1 and checked against the image. Detai
 
 ## CI
 
-`lint-test.yaml` (PR; jobs `Workflows`, `Chart`, then, once both passed, `kind (newest)` on 1.37; on `master` also
-`kind (oldest)` on 1.34)
-· `release.yaml` (master; reuses it, so both kind lanes gate every release). Required checks: `Workflows`, `Chart`,
-`kind (newest)`. A failure only 1.34 shows surfaces after the merge, before the release.
+`lint-test.yaml` runs `Workflows` and `Chart` on each PR, then `kind (newest)` on 1.37. These three jobs are
+required PR checks. `release.yaml` reuses the workflow on `master` and also runs `kind (oldest)` on 1.34.
+Both kind lanes must pass for the release to proceed. Schema validation starts at 1.30.
 Actions pinned by SHA; Renovate bumps them, the tools in `mise.toml`, the Shyft image and Calico.
