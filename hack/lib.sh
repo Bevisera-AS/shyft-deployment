@@ -59,6 +59,11 @@ core_pod() { echo "${RELEASE}-core-0"; }
 # What the databases hold, as one line of JSON. Runs inside the core pod, against localhost.
 fingerprint() { k exec -i "$(core_pod)" -c task -- python3 - <"$ROOT/hack/fingerprint.py"; }
 persistence_fixture() { k exec -i "$(core_pod)" -c task -- python3 - "$1" <"$ROOT/hack/persistence-fixture.py"; }
+expect_fingerprint() {
+  local before=$1 stage=$2 after
+  after=$(fingerprint) || fail "could not read persisted data $stage"
+  [ "$after" = "$before" ] || fail "data changed $stage"
+}
 
 # image: the Shyft image the chart deploys. Probe pods use it too: it is already on the nodes and has Python.
 image() { "$ROOT/hack/image.sh"; }
@@ -116,6 +121,7 @@ expect() {
 
 # --- drms helpers, for drms-test.sh and drms-dead-registration.sh
 
+UNREACHABLE_DRMS=10.255.255.1:1
 drms_pods() { k get pods -l app.kubernetes.io/component=drms -o name --field-selector=status.phase=Running "$@"; }
 
 log_count() { awk -v event="$1" 'index($0, event) { n++ } END { print n+0 }'; }
@@ -164,9 +170,10 @@ wait_registered() {
   fail "expected $want registered drms: last poll saw $n pods, $said said so, $fails failed registrations${last_error:+; $last_error}"
 }
 unreachable_since() {
-  local logs
+  local logs marker='Failed to connect to drms client'
+  if [ -n "${2:-}" ]; then marker+=" $2,"; fi
   logs=$(k logs "$(core_pod)" -c task --since-time "$1") || return
-  log_count 'Failed to connect to drms client' <<<"$logs"
+  log_count "$marker" <<<"$logs"
 }
 scale() {
   install "$CHART" --set tests.modelRun.enabled=true --set drms.replicaCount="$1"
@@ -182,5 +189,5 @@ $1"
 }
 
 register_unreachable_drms() {
-  task "assert register_drms_node(tc, '10.255.255.1:1'), 'could not register the unreachable drms'"
+  task "assert register_drms_node(tc, '$UNREACHABLE_DRMS'), 'could not register the unreachable drms'"
 }

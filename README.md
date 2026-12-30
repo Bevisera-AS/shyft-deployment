@@ -18,7 +18,7 @@ Everything about the chart itself, including every value:
 
 ```sh
 helm repo add shyft https://bevisera-as.github.io/shyft-deployment
-helm install shyft-hydrology shyft/shyft-hydrology --version <x.y.z> -f my-values.yaml
+helm install shyft-hydrology shyft/shyft-hydrology --version <x.y.z> --wait -f my-values.yaml
 helm test shyft-hydrology
 ```
 

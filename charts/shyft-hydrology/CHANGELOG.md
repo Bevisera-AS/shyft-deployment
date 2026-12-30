@@ -9,6 +9,8 @@ Chart versions are independent of the Shyft version (`appVersion` in `Chart.yaml
 
 * Pin the default Shyft image by digest. Upgrading from the tag-only default replaces the single core pod
   and interrupts all eight core services, even when the image bytes are identical.
+  If you override only `image.repository`, verify that your mirror serves the chart's pinned digest before
+  upgrading. A mirror that serves only the tag may leave the new core pod unable to start.
 * An explicit `image.digest` with an empty `image.tag` now renders without a tag. Existing digest overrides
   still control the pull.
 * Clarify Service reachability during partial outages and the limits of worker recovery and Helm tests.

@@ -23,13 +23,23 @@ case "$*" in
     if [[ "$*" == *nodeName* ]]; then
       echo 'node-a node-b'
     else
-      for ((n=1; n <= $(cat "$TEST_DIR/replicas"); n++)); do echo "pod/worker-$n"; done
+      replicas=$(cat "$TEST_DIR/replicas")
+      if [ "$replicas" = 3 ] && [ "$TEST_MODE" = missing-worker ] && [ -f "$TEST_DIR/ran-model" ]; then
+        replicas=2
+      fi
+      for ((n=1; n <= replicas; n++)); do echo "pod/worker-$n"; done
     fi ;;
   '--namespace '*' logs shyft-hydrology-core-0 '*)
     case "$TEST_MODE" in
       matches) printf '%s\n' 'Failed to connect to drms client' other 'Failed to connect to drms client' ;;
-      partial) echo 'Failed to connect to drms client'; echo 'test log read failed' >&2; exit 1 ;;
-      control) if [ -f "$TEST_DIR/registered" ]; then echo 'Failed to connect to drms client'; fi ;;
+      empty-error) echo 'test log read failed' >&2; exit 1 ;;
+      partial) echo 'Failed to connect to drms client 10.255.255.1:1, retrying'; echo 'test log read failed' >&2; exit 1 ;;
+      control|wrong-worker)
+        if [ -f "$TEST_DIR/registered" ]; then
+          address=10.255.255.1:1
+          if [ "$TEST_MODE" = wrong-worker ]; then address=10.255.255.2:1; fi
+          echo "Failed to connect to drms client $address, retrying"
+        fi ;;
     esac ;;
   '--namespace '*' logs pod/worker-'*)
     case "$TEST_MODE" in
@@ -51,6 +61,7 @@ BASH
 cat >"$TEST_DIR/helm" <<'BASH'
 #!/usr/bin/env bash
 set -eu
+if [ "$1" = test ]; then touch "$TEST_DIR/ran-model"; fi
 for arg; do
   case "$arg" in drms.replicaCount=*) echo "${arg#*=}" >"$TEST_DIR/replicas" ;; esac
 done
@@ -58,13 +69,20 @@ BASH
 chmod +x "$TEST_DIR/kubectl" "$TEST_DIR/helm"
 
 check_failure() {
-  local diagnostic=$1 out
+  local diagnostic=$1 status=0
   shift
-  if out=$("$@" 2>&1); then
-    printf 'Expected failure: %s\n%s\n' "$*" "$out" >&2
+  failure_output=$("$@" 2>&1) || status=$?
+  if [[ "$status" != 1 || "$failure_output" != *"$diagnostic"* || "$failure_output" == *'Unexpected kubectl:'* ]]; then
+    printf 'Expected failure with "%s": %s (exit %s)\n%s\n' "$diagnostic" "$*" "$status" "$failure_output" >&2
     exit 1
   fi
-  printf '%s\n' "$out" | grep -F "$diagnostic" >/dev/null || { printf '%s\n' "$out" >&2; exit 1; }
+}
+
+check_read_failure() {
+  local namespace=$1 diagnostic=$2 script=$3
+  check_failure "FAIL: $diagnostic" bash "$script"
+  [[ "$failure_output" == *'test log read failed'* && "$failure_output" == *"namespace $namespace kept for diagnostics"* ]] ||
+    { printf '%s\n' "$failure_output" >&2; exit 1; }
 }
 
 export TEST_MODE=empty
@@ -74,10 +92,10 @@ TEST_MODE=matches
 count=$(bash -euo pipefail -c 'source hack/lib.sh; NS=test; unreachable_since 1970-01-01T00:00:00Z')
 [ "$count" = 2 ]
 
-TEST_MODE=partial
-for script in hack/drms-test.sh hack/drms-dead-registration.sh; do
-  check_failure 'test log read failed' bash "$script"
-  check_failure 'kept for diagnostics' bash "$script"
+for TEST_MODE in empty-error partial; do
+  check_read_failure shyft-e2e-drms 'could not read task logs after scale-down' hack/drms-test.sh
+  check_read_failure shyft-e2e-drms-dead 'could not read task logs after registering the unreachable drms' \
+    hack/drms-dead-registration.sh
 done
 
 TEST_MODE=recover
@@ -96,6 +114,11 @@ check_failure 'could not read logs for pod/worker-1: Successfully registered' \
 TEST_MODE=empty
 check_failure 'the unreachable registration produced no matching task log' bash hack/drms-test.sh
 rm -f "$TEST_DIR/registered"
+TEST_MODE=wrong-worker
+check_failure 'the unreachable registration produced no matching task log' bash hack/drms-test.sh
+rm -f "$TEST_DIR/registered" "$TEST_DIR/ran-model"
+TEST_MODE=missing-worker
+check_failure 'the drms pod set changed during the model runs' bash hack/drms-test.sh
 TEST_MODE=control
 bash hack/drms-test.sh >/dev/null
 echo 'DRMS log regression checks passed'

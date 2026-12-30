@@ -27,7 +27,7 @@ task and re-registers every 5 seconds, so drms pods can come and go.
 
 ```sh
 helm repo add shyft https://bevisera-as.github.io/shyft-deployment
-helm install shyft-hydrology shyft/shyft-hydrology --version 0.1.2 --namespace shyft --create-namespace
+helm install shyft-hydrology shyft/shyft-hydrology --version 0.1.2 --namespace shyft --create-namespace --wait
 helm test shyft-hydrology --namespace shyft
 ```
 
@@ -60,7 +60,7 @@ Each service listens on `basePort + 2·n`:
 
 The eight services in the Service share one pod. With `publishNotReadyAddresses: true`, the Service keeps
 publishing that pod while it is NotReady. If a single service stops listening, the other seven can still
-answer. Helm waits for the pod to be Ready during a rollout. The Service behaviour is tested on kind.
+answer. Use `helm upgrade --wait` to wait for the pod to be Ready. The Service behaviour is tested on kind.
 Cloud load balancers have their own health checks, which have yet to be tested.
 
 **From a pod in the cluster.** Shyft's Python `HydroServiceConfig` reads two variables:
@@ -157,13 +157,14 @@ the old tag.
 
 For upgrades, `--reset-then-reuse-values` starts with the new chart defaults and reapplies your saved
 overrides. The first command keeps a saved pin. The second replaces it. The third clears both image
-overrides and returns to the chart pin. They all retain unrelated overrides.
+overrides and returns to the chart pin. They all retain unrelated overrides. The replacement keeps any
+saved tag as a label in the reference. The new digest decides which image is pulled.
 
 ```sh
-helm upgrade shyft-hydrology shyft/shyft-hydrology -n shyft --reset-then-reuse-values
-helm upgrade shyft-hydrology shyft/shyft-hydrology -n shyft --reset-then-reuse-values \
-  --set-string "image.digest=$verified_digest"
-helm upgrade shyft-hydrology shyft/shyft-hydrology -n shyft --reset-then-reuse-values \
+helm upgrade shyft-hydrology shyft/shyft-hydrology -n shyft --wait --reset-then-reuse-values
+helm upgrade shyft-hydrology shyft/shyft-hydrology -n shyft --wait --reset-then-reuse-values \
+  --set-string "image.digest=${verified_digest:?set the verified digest}"
+helm upgrade shyft-hydrology shyft/shyft-hydrology -n shyft --wait --reset-then-reuse-values \
   --set-string 'image.tag=,image.digest='
 ```
 
@@ -290,7 +291,7 @@ release notes first.
 | probes.liveness.periodSeconds | int | `10` | Seconds between liveness probes. |
 | probes.liveness.failureThreshold | int | `6` | Liveness probes that may fail before the container is restarted. |
 | probes.readiness.periodSeconds | int | `5` | Seconds between readiness probes. |
-| probes.readiness.failureThreshold | int | `3` | Readiness probes that may fail before the pod is taken out of the Service. |
+| probes.readiness.failureThreshold | int | `3` | Consecutive probe failures before the pod becomes NotReady. The Service still publishes it. |
 
 ### 10. Tests
 

@@ -354,7 +354,7 @@ probes:
     # @section -- 09. Probes
     periodSeconds: 5
     # @schema minimum: 1
-    # -- Readiness probes that may fail before the pod is taken out of the Service.
+    # -- Consecutive probe failures before the pod becomes NotReady. The Service still publishes it.
     # @section -- 09. Probes
     failureThreshold: 3
 

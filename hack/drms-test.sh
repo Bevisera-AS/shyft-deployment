@@ -15,8 +15,12 @@ wait_registered 2
 log "scale up to 3: task hands work to each of them in turn"
 scale 3
 wait_registered 3
+pods=$(drms_pods | sort -u)
+count=$(awk 'NF { n++ } END { print n+0 }' <<<"$pods")
+[ "$count" = 3 ] || fail "expected three distinct running drms before the model runs, saw $count"
 for _ in 1 2 3; do model_run; done
-pods=$(drms_pods)
+after=$(drms_pods | sort -u)
+[ "$after" = "$pods" ] || fail "the drms pod set changed during the model runs"
 for pod in $pods; do
   logs=$(k logs "$pod") || fail "could not read logs for $pod"
   [[ "$logs" == *'Extract attr'* ]] || fail "$pod took no run: it is not in task's queue, or cannot reach dtss"
@@ -39,7 +43,7 @@ since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 register_unreachable_drms
 for _ in 1 2 3; do
   model_run
-  tries=$(unreachable_since "$since") || fail "could not read task logs for the positive control"
+  tries=$(unreachable_since "$since" "$UNREACHABLE_DRMS") || fail "could not read task logs for the positive control"
   [ "$tries" = 0 ] || break
 done
 [ "$tries" -gt 0 ] || fail "the unreachable registration produced no matching task log in the control window"

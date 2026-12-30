@@ -17,7 +17,7 @@ since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 register_unreachable_drms
 start=$SECONDS
 for _ in 1 2 3; do model_run; done
-tries=$(unreachable_since "$since") || fail "could not read task logs after registering the unreachable drms"
+tries=$(unreachable_since "$since" "$UNREACHABLE_DRMS") || fail "could not read task logs after registering the unreachable drms"
 [ "$tries" -gt 0 ] || fail "task never tried the dead drms, or the expected log message changed"
 echo "3 runs finished in $((SECONDS - start)) s; task tried the dead drms $tries times (about 2 s each)"
 

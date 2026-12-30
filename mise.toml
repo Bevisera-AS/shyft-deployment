@@ -94,6 +94,7 @@ run = [
   'for c in charts/*/; do cmp -s LICENSE "${c}LICENSE" || { echo "${c}LICENSE differs from LICENSE: cp LICENSE ${c}" >&2; exit 1; }; done',
   "shellcheck hack/*.sh",
   "bash hack/check-drms-logs.sh",
+  "bash hack/check-chart-image.sh",
   # CI runs each kind test as its own step: a new hack/*-test.sh must get one, or CI would skip it.
   'for t in hack/*-test.sh; do n=${t#hack/}; grep -qE "run: mise run test ${n%-test.sh}\$" .github/workflows/lint-test.yaml || { echo "$t has no step in .github/workflows/lint-test.yaml" >&2; exit 1; }; done',
 ]

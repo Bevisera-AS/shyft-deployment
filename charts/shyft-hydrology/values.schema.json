@@ -367,7 +367,7 @@
           "type": "object",
           "properties": {
             "failureThreshold": {
-              "description": "Readiness probes that may fail before the pod is taken out of the Service.",
+              "description": "Consecutive probe failures before the pod becomes NotReady. The Service still publishes it.",
               "type": "integer",
               "minimum": 1
             },

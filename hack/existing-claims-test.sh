@@ -43,7 +43,7 @@ log "uninstall, reinstall on the same claims"
 helm uninstall "$RELEASE" --namespace "$NS" --wait >/dev/null
 [ "$(k get persistentvolumeclaim -o name | wc -l | tr -d ' ')" = 2 ] || fail "helm uninstall removed a claim"
 install "$CHART" "${args[@]}"
-[ "$(fingerprint)" = "$before" ] || fail "data changed across uninstall and reinstall"
+expect_fingerprint "$before" 'across uninstall and reinstall'
 [ "$(k exec "$(core_pod)" -c task -- cat /shyft-data/marker)" = forcing-data ] || fail "input data lost"
 echo "same data after the reinstall"
 
