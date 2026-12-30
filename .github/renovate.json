@@ -68,7 +68,10 @@
       "matchDepNames": [
         "/shyft-app$/"
       ],
-      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-(?<build>\\d+)\\.(?<revision>\\d+)$"
+      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-(?<build>\\d+)\\.(?<revision>\\d+)$",
+      "prBodyNotes": [
+        "Verify the new tag's registry manifest and linux/amd64 image. Update the `shyft.bevisera.com/default-image` annotation in `Chart.yaml` to the new tag and verified digest, and run `mise run upstream-drms` against the selected image."
+      ]
     },
     {
       "description": "Shyft patch bump, same line: a chart patch release",

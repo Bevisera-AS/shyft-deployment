@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Print the image reference the chart deploys with its default values, exactly as the pods get it:
-# repository:tag, or repository:tag@digest when image.digest is set. `mise run load-image` and the probe pods of
-# hack/*-test.sh use this, so they can never run another image than the chart does.
+# This includes any tag or digest the chart selected. `mise run load-image` and the probe pods of
+# hack/*-test.sh use this, so they use the same image as the chart.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

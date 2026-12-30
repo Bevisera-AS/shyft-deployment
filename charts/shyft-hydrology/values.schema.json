@@ -209,7 +209,7 @@
       "type": "object",
       "properties": {
         "digest": {
-          "description": "Optional image digest (`sha256:…`). When set, the image is pulled by digest and the tag is informational.",
+          "description": "Optional image digest (`sha256:…`). An explicit digest controls the pull. If you also supply a tag, it is informational. A digest alone pulls without a tag.",
           "type": "string",
           "pattern": "^(sha256:[a-f0-9]{64})?$"
         },
@@ -227,7 +227,7 @@
           "type": "string"
         },
         "tag": {
-          "description": "Shyft image tag. Empty: the chart's `appVersion`, the image it was tested with. Set it only to run another build of the same Shyft line.",
+          "description": "Optional image tag. A tag alone pulls that tag. When both tag and digest are empty, the chart uses its verified default tag and digest. Set an override only to run a compatible build.",
           "type": "string"
         }
       },

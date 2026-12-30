@@ -7,7 +7,10 @@ Chart versions are independent of the Shyft version (`appVersion` in `Chart.yaml
 
 ### Changed
 
-* Bump the chart version as a placeholder for upcoming changes.
+* Pin the default Shyft image by digest. Upgrading from the tag-only default replaces the single core pod
+  and interrupts all eight core services, even when the image bytes are identical.
+* An explicit `image.digest` with an empty `image.tag` now renders without a tag. Existing digest overrides
+  still control the pull.
 
 ## [0.1.1] - 2026-12-29
 

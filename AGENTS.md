@@ -118,8 +118,8 @@ Read from upstream source at tag 37.3.0-1.1 and checked against the image. Detai
 
 - `values.yaml` comments generate docs and schema. Order matters: `# @schema …` lines first, then `# --`
   description, then `# @section -- NN. Name`.
-- Every default lives in `values.yaml`: Helm validates against the schema but never applies its defaults.
-  No `| default` in templates, except the image tag (see "Versions and releases").
+- Defaults live in `values.yaml` except the verified image tag and digest in `Chart.yaml`. Helm validates
+  against the schema but never applies its defaults. Do not use `| default` in chart templates.
 - The schema is strict (`additionalProperties: false` everywhere, from `.schema.yaml`). Free-form Kubernetes
   maps say `# @schema additionalProperties: true` and hide their default children with `# @schema hidden`;
   lists of Kubernetes objects carry no item type. `tests/schema_test.yaml` shows both directions.
@@ -185,10 +185,11 @@ Read from upstream source at tag 37.3.0-1.1 and checked against the image. Detai
 - Chart upgrades keep data (`hack/persistence-test.sh`, which upgrades from the newest release tag
   `shyft-hydrology-<version>`: on a release run `origin/master` is the commit under test). Migrating databases
   between Shyft majors is not the chart's job.
-- `appVersion` is the exact Shyft image tag the chart deploys and was tested with, e.g. `"37.3.0-1.1"`.
-  `image.tag` is empty by default and overrides it (`| default .Chart.AppVersion`, the one exception to "no
-  `| default`": it is Helm's own idiom). Renovate bumps `appVersion` (`# renovate:` comment); repository renames
-  (`fedora44-shyft-app` → the next Fedora) are manual.
+- `appVersion` is the default Shyft image tag. Verify its linux/amd64 digest at the registry and update the
+  `shyft.bevisera.com/default-image` annotation alongside it. Renovate proposes the tag update (`# renovate:`
+  comment); the maintainer verifies and updates the pin. Repository renames are manual. An explicit
+  `image.tag` or `image.digest` selects an override. Rendering uses the pin from the chart being installed,
+  so a saved set of Helm values cannot retain an old chart default digest.
 - One supported Shyft line at a time. Shyft 28 is not supported: upstream removed its image.
 - `CHANGELOG.md` per chart, Keep a Changelog, headers `## [x.y.z] - YYYY-MM-DD`, list items with `*`
   (`mise run lint` checks both). Release notes come from it. It is packaged with the chart, so changing it is a

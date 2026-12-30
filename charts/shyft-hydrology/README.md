@@ -147,6 +147,34 @@ An upgrade keeps the data. It restarts the core pod only when the pod's definiti
 image, changed values, or a chart change to the pod itself. All eight services are down while it restarts.
 With fewer than four drms, a drms rollout needs room for one more drms: see `drms.strategy`.
 
+### Image pins and overrides
+
+The chart's `Chart.yaml` pairs `appVersion` with a verified image digest. By default core, drms and the
+Helm tests all pull that digest. A repository override keeps the pin, so a mirror must serve the same
+digest. Pinning fixes the image identity for a pull. Access still depends on the registry retaining the
+image. Installing the first chart with a default pin replaces the core pod even if the image bytes match
+the old tag.
+
+For upgrades, `--reset-then-reuse-values` starts with the new chart defaults and reapplies your saved
+overrides. The first command keeps a saved pin. The second replaces it. The third clears both image
+overrides and returns to the chart pin. They all retain unrelated overrides.
+
+```sh
+helm upgrade shyft-hydrology shyft/shyft-hydrology -n shyft --reset-then-reuse-values
+helm upgrade shyft-hydrology shyft/shyft-hydrology -n shyft --reset-then-reuse-values \
+  --set-string "image.digest=$verified_digest"
+helm upgrade shyft-hydrology shyft/shyft-hydrology -n shyft --reset-then-reuse-values \
+  --set-string 'image.tag=,image.digest='
+```
+
+If you previously customised `image.repository`, pass the new repository explicitly or remove the old
+repository override from your values file and upgrade with `--reset-values -f my-values.yaml`. Avoid
+`--reuse-values` for a repository migration because it can also carry forward the old chart's defaults.
+
+Install notes show the selected image. Compare it with the image IDs under each pod's
+`status.containerStatuses` (`kubectl -n shyft get pod shyft-hydrology-core-0 -o yaml`). An image index can
+resolve to its platform manifest, so compare the running platform's digest when applicable.
+
 Moving to another Shyft major may need a database migration that this chart does not do: read the Shyft
 release notes first.
 
@@ -164,8 +192,8 @@ release notes first.
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | image.repository | string | `"registry.gitlab.com/shyft-os/shyft/fedora44-shyft-app"` | Shyft image repository. Sigma2 can only pull from its own registry: mirror the image and set this. |
-| image.tag | string | `""` | Shyft image tag. Empty: the chart's `appVersion`, the image it was tested with. Set it only to run another build of the same Shyft line. |
-| image.digest | string | `""` | Optional image digest (`sha256:…`). When set, the image is pulled by digest and the tag is informational. |
+| image.tag | string | `""` | Optional image tag. A tag alone pulls that tag. When both tag and digest are empty, the chart uses its verified default tag and digest. Set an override only to run a compatible build. |
+| image.digest | string | `""` | Optional image digest (`sha256:…`). An explicit digest controls the pull. If you also supply a tag, it is informational. A digest alone pulls without a tag. |
 | image.pullPolicy | string | `"IfNotPresent"` | Image pull policy. |
 | imagePullSecrets | list | `[]` | Pull secrets for the image, as a list of `{name: …}`. |
 

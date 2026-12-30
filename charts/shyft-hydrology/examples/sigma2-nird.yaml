@@ -4,8 +4,8 @@
 #   helm install shyft-hydrology shyft/shyft-hydrology -f sigma2-nird.yaml
 
 image:
-  # NIRD pulls only from Sigma2's registry. Mirror registry.gitlab.com/shyft-os/shyft/fedora44-shyft-app
-  # there (docs/platforms.md) and point to the copy.
+  # NIRD pulls only from Sigma2's registry. Copy the chart's verified digest there (docs/platforms.md).
+  # Set only the repository to use the same chart pin from the mirror.
   repository: registry.example.sigma2.no/shyft/fedora44-shyft-app  # yours
 imagePullSecrets:
   - name: sigma2asregistry

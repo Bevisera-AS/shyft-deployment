@@ -26,6 +26,8 @@ else
 fi
 install "$from" --set tests.modelRun.enabled=true
 helm_test
+log "running image before the upgrade"
+k get pod "$(core_pod)" -o jsonpath='{.spec.containers[0].image}{" "}{.status.containerStatuses[*].imageID}{"\n"}'
 before=$(fingerprint)
 echo "$before"
 
@@ -55,6 +57,34 @@ install "$CHART" --set tests.modelRun.enabled=true --set-string core.podAnnotati
 [ "$(k get pod "$(core_pod)" -o jsonpath='{.metadata.uid}')" != "$uid" ] || fail "the upgrade did not replace the core pod"
 [ "$(fingerprint)" = "$before" ] || fail "data changed across a chart upgrade"
 echo "same data after the upgrade"
+
+log "the upgraded core uses the preloaded chart pin"
+expected=$(image)
+pod=$(k get pod "$(core_pod)" -o json)
+node=$(yq -p json '.spec.nodeName' <<<"$pod")
+pod_uid=$(yq -p json '.metadata.uid' <<<"$pod")
+configured_images=$(yq -p json '.spec.containers[].image' <<<"$pod")
+[ -n "$configured_images" ] || fail "the upgraded core did not report configured images"
+while IFS= read -r configured; do
+  [ "$configured" = "$expected" ] || fail "the upgraded core uses $configured instead of $expected"
+done <<<"$configured_images"
+image_ids=$(yq -p json '.status.containerStatuses[].imageID' <<<"$pod")
+[ -n "$image_ids" ] || fail "the upgraded core did not report image IDs"
+pin_config=$(docker exec "$node" crictl inspecti "$expected" | yq -p json -e '.status.id')
+# CRI may report a manifest or the image config ID. Resolve the reported ID through the same node's CRI
+# when it is not the pin itself (e.g. an index that selects a platform manifest).
+while IFS= read -r running; do
+  if [ "${running##*@}" != "${expected##*@}" ]; then
+    running_config=$(docker exec "$node" crictl inspecti "${running#*://}" | yq -p json -e '.status.id')
+    [ "$running_config" = "$pin_config" ] || fail "running $running does not match $expected on $node"
+  fi
+  echo "running $expected as $running"
+done < <(sort -u <<<"$image_ids")
+events=$(k get events --field-selector "involvedObject.uid=$pod_uid,reason=Pulled" -o json)
+event_messages=$(yq -p json '.items[].message' <<<"$events")
+[[ "$event_messages" == *"Container image \"$expected\" already present on machine"* ]] ||
+  fail "expected a preloaded image event for $expected on $node; run mise run load-image before e2e: $event_messages"
+
 helm_test
 before=$(fingerprint)
 
@@ -64,5 +94,33 @@ k get persistentvolumeclaim "var-$(core_pod)" >/dev/null || fail "helm uninstall
 install "$CHART" --set tests.modelRun.enabled=true
 [ "$(fingerprint)" = "$before" ] || fail "data changed across uninstall and reinstall"
 echo "same data after the reinstall"
+
+log "dry-run an upgrade with a stored image override"
+override_release="$RELEASE-image-override"
+saved=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+replacement=sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+repo=$(yq .image.repository "$CHART/values.yaml")
+# The synthetic digest is never pulled. This release only supplies saved values for the server dry-runs.
+helm install "$override_release" "$from" --namespace "$NS" --wait=hookOnly \
+  --set-string "image.digest=$saved" --set image.pullPolicy=Never,basePort=22100,drms.replicaCount=0 >/dev/null
+
+check_image_upgrade() {
+  local want=$1 output stateful notes
+  shift
+  output=$(helm upgrade "$override_release" "$CHART" --namespace "$NS" --dry-run=server --output json \
+    --reset-then-reuse-values "$@")
+  stateful=$(yq -p json -r '.manifest' <<<"$output" | yq 'select(.kind == "StatefulSet")')
+  [ "$(yq '.spec.template.spec.containers[0].image' <<<"$stateful")" = "$want" ] ||
+    fail "upgrade did not select $want"
+  [ "$(yq '.spec.template.spec.containers[0].env[] | select(.name == "SHYFT_SERVICE_BASE_PORT").value' <<<"$stateful")" = 22100 ] ||
+    fail "upgrade lost the saved basePort"
+  notes=$(yq -p json '.info.notes' <<<"$output")
+  [[ "$notes" == *"with image $want."* ]] || fail "upgrade notes do not report $want"
+  echo "dry-run selected $want and kept basePort 22100"
+}
+
+check_image_upgrade "$repo@$saved"
+check_image_upgrade "$repo@$replacement" --set-string "image.digest=$replacement"
+check_image_upgrade "$expected" --set-string 'image.tag=,image.digest='
 
 log "PASS persistence"

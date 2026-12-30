@@ -1,5 +1,5 @@
 {{- $fullname := include "shyft.fullname" . -}}
-Shyft {{ .Values.image.tag | default .Chart.AppVersion }} is starting in namespace {{ .Release.Namespace }}.
+Shyft is starting in namespace {{ .Release.Namespace }} with image {{ include "shyft.image" . }}.
 
 Services, inside the cluster at {{ $fullname }}.{{ .Release.Namespace }}.svc:
 {{- range $service := include "shyft.coreServices" . | fromYamlArray }}
