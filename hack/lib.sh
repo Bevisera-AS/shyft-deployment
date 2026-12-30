@@ -58,6 +58,7 @@ core_pod() { echo "${RELEASE}-core-0"; }
 
 # What the databases hold, as one line of JSON. Runs inside the core pod, against localhost.
 fingerprint() { k exec -i "$(core_pod)" -c task -- python3 - <"$ROOT/hack/fingerprint.py"; }
+persistence_fixture() { k exec -i "$(core_pod)" -c task -- python3 - "$1" <"$ROOT/hack/persistence-fixture.py"; }
 
 # image: the Shyft image the chart deploys. Probe pods use it too: it is already on the nodes and has Python.
 image() { "$ROOT/hack/image.sh"; }

@@ -26,6 +26,7 @@ else
 fi
 install "$from" --set tests.modelRun.enabled=true
 helm_test
+persistence_fixture seed-stm
 log "running image before the upgrade"
 k get pod "$(core_pod)" -o jsonpath='{.spec.containers[0].image}{" "}{.status.containerStatuses[*].imageID}{"\n"}'
 before=$(fingerprint)
@@ -94,6 +95,13 @@ k get persistentvolumeclaim "var-$(core_pod)" >/dev/null || fail "helm uninstall
 install "$CHART" --set tests.modelRun.enabled=true
 [ "$(fingerprint)" = "$before" ] || fail "data changed across uninstall and reinstall"
 echo "same data after the reinstall"
+
+log "control: the comparison must detect a swap of two values with the same length and sum"
+persistence_fixture swap-discharge
+swapped=$(fingerprint)
+before_discharge=$(yq -p json -o json '.discharge' <<<"$before")
+swapped_discharge=$(yq -p json -o json '.discharge' <<<"$swapped")
+[ "$swapped_discharge" != "$before_discharge" ] || fail "the fingerprint missed the swapped discharge samples"
 
 log "dry-run an upgrade with a stored image override"
 override_release="$RELEASE-image-override"

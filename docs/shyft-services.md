@@ -89,6 +89,25 @@ Statistics (`drms_stats` in the run arguments) are written by the drms straight 
 client put in `dtss_host_port`. That address must resolve from a drms pod, so it must be the core Service,
 not `localhost` (**tested**: the model-run helm test reads the statistics back).
 
+## Persistence checks
+
+The kind persistence and existing-claim scenarios compare data before and after lifecycle changes, without
+reseeding in between. Every covered service must return a non-empty fixture:
+
+| Store | What is compared |
+|---|---|
+| task | Demo task identity, base model reference, labels, JSON and case records |
+| rmd (`gcd/db`) | Catchment IDs and triangle vertices of the demo cells |
+| parameter | Map keys, two Kirchner coefficients and precipitation scale |
+| state | Cell identity and Kirchner discharge state |
+| goal_function | Target IDs, catchment indexes and scaling factors |
+| stm | One synthetic system and its market area's identity and JSON |
+| dtss | Every stored time, ordered sample, axis bounds and point interpretation of the demo discharge and evaporation outputs |
+
+Model IDs, names, creation or modification times and stored JSON from the six model services are also
+compared. The dtss hashes describe series contents, excluding storage timestamps. Other fields and forcing
+series remain outside coverage, as do numerical accuracy, power-loss durability and storage-loss recovery.
+
 ## The image
 
 | | |

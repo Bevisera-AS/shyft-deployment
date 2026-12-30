@@ -29,6 +29,7 @@ args=(
 log "install on the existing claims"
 install "$CHART" "${args[@]}"
 helm_test
+persistence_fixture seed-stm
 [ "$(k get persistentvolumeclaim -o name | wc -l | tr -d ' ')" = 2 ] || fail "the chart created a claim of its own"
 
 log "the input data volume is mounted in every core container, and writable"
